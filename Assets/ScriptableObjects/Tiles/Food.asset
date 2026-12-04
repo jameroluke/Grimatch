@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bc0d3ec3d556d534ba027877e40ba326, type: 3}
+  m_Name: Food
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.TileDefinition
+  tileId: food
+  category: 3
+  displayName: Food
+  shortLabel: FOOD
+  sprite: {fileID: 9208272729325974040, guid: b321a3a37bf960944a0855697b5070db, type: 2}
+  displayColor: {r: 0.2, g: 0.53, b: 0.29, a: 1}
+  matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
+  matchEffect: Restores player health.
+  threeMatchValue: 8
+  fourMatchValue: 15
+  fiveMatchValue: 25
