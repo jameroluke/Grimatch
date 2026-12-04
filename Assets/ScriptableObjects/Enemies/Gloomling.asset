@@ -1,0 +1,48 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 414ad0fc667f1a9409009f2b90f3b449, type: 3}
+  m_Name: Gloomling
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.EnemyDefinition
+  enemyId: gloomling
+  displayName: Gloomling
+  archetype: Dungeon Threat
+  description: A basic melee creature with a direct physical attack.
+  strategyHint: BALANCED PHYSICAL THREAT
+  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
+  portraitTint: {r: 1, g: 1, b: 1, a: 1}
+  idleAnimation: {fileID: 0}
+  telegraphAnimation: {fileID: 0}
+  attackAnimation: {fileID: 0}
+  hitAnimation: {fileID: 0}
+  interruptAnimation: {fileID: 0}
+  deathAnimation: {fileID: 0}
+  maxHealth: 110
+  goldReward: 10
+  physicalDamageTakenMultiplier: 1
+  magicDamageTakenMultiplier: 1
+  attackPattern:
+  - attackName: Bite
+    description: A direct physical bite.
+    attackKind: 0
+    abilityType: 0
+    baseDamage: 12
+    cooldownMoves: 2
+    armorPenetration: 0
+    curseCount: 0
+    damagePerCurse: 0
+    interruptible: 0
+    interruptCategory: 2
+    interruptMatchSize: 4
+  healthGrowthPerTier: 0.15
+  damageGrowthPerTier: 0.1
+  cooldownReductionEveryTiers: 3
+  minimumCooldownMoves: 1

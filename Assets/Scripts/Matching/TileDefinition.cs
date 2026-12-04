@@ -31,6 +31,7 @@ namespace Grimatch
         [Min(0)] [SerializeField] private int threeMatchValue;
         [Min(0)] [SerializeField] private int fourMatchValue;
         [Min(0)] [SerializeField] private int fiveMatchValue;
+        [Min(0)] [SerializeField] private int sixPlusMatchValue;
 
         public string TileId => tileId;
         public TileCategory Category => category;
@@ -43,7 +44,12 @@ namespace Grimatch
 
         public int GetValueForMatch(int matchSize)
         {
-            if (matchSize >= 5)
+            if (matchSize >= 6)
+            {
+                return sixPlusMatchValue;
+            }
+
+            if (matchSize == 5)
             {
                 return fiveMatchValue;
             }
@@ -63,7 +69,8 @@ namespace Grimatch
             string effectDescription,
             int valueForThree,
             int valueForFour,
-            int valueForFive)
+            int valueForFive,
+            int valueForSixPlus)
         {
             tileId = id;
             category = tileCategory;
@@ -74,8 +81,9 @@ namespace Grimatch
             matchAnimation = animation;
             matchEffect = effectDescription;
             threeMatchValue = Mathf.Max(0, valueForThree);
-            fourMatchValue = Mathf.Max(0, valueForFour);
-            fiveMatchValue = Mathf.Max(0, valueForFive);
+            fourMatchValue = Mathf.Max(threeMatchValue, valueForFour);
+            fiveMatchValue = Mathf.Max(fourMatchValue, valueForFive);
+            sixPlusMatchValue = Mathf.Max(fiveMatchValue, valueForSixPlus);
         }
 #endif
 
@@ -84,6 +92,7 @@ namespace Grimatch
             threeMatchValue = Mathf.Max(0, threeMatchValue);
             fourMatchValue = Mathf.Max(threeMatchValue, fourMatchValue);
             fiveMatchValue = Mathf.Max(fourMatchValue, fiveMatchValue);
+            sixPlusMatchValue = Mathf.Max(fiveMatchValue, sixPlusMatchValue);
         }
     }
 }

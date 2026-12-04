@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 12e5053bae2626d48a42de4b9416f23f, type: 3}
+  m_Name: DefaultExpeditionSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.ExpeditionSettings
+  maximumFloors: 6
+  minimumExtractionFloor: 2
+  routeChoiceCount: 3
+  startingTime: 150
+  maximumTime: 210
+  enemyDefeatTimeBonus: 12
+  eliteDefeatTimeBonus: 18
+  comboTimeThreshold: 4
+  comboTimeBonus: 5
+  bonusPerExtraCombo: 1
+  maximumComboTimeBonus: 12
+  pauseTimerDuringRouteSelection: 1
+  lanternDrainInterval: 4
+  lanternDrainAmount: 1
+  darknessDamageInterval: 5
+  darknessDamage: 5
+  treasureGoldMinimum: 15
+  treasureGoldMaximum: 30
+  treasureTimeBonus: 5
+  restHealing: 30
+  restLanternRestore: 25
+  merchantCost: 15
+  merchantHealing: 25
+  merchantLanternRestore: 15
+  eliteGoldBonus: 10

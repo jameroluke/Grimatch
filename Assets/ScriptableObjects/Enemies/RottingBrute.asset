@@ -1,0 +1,60 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 414ad0fc667f1a9409009f2b90f3b449, type: 3}
+  m_Name: RottingBrute
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.EnemyDefinition
+  enemyId: rotting-brute
+  displayName: Rotting Brute
+  archetype: Hulking Undead
+  description: A massive enemy with slow, devastating physical attacks.
+  strategyHint: "SLOW HEAVY HITS  \u2022  BUILD ARMOR"
+  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
+  portraitTint: {r: 0.9, g: 0.62, b: 0.4, a: 1}
+  idleAnimation: {fileID: 0}
+  telegraphAnimation: {fileID: 0}
+  attackAnimation: {fileID: 0}
+  hitAnimation: {fileID: 0}
+  interruptAnimation: {fileID: 0}
+  deathAnimation: {fileID: 0}
+  maxHealth: 230
+  goldReward: 32
+  physicalDamageTakenMultiplier: 0.9
+  magicDamageTakenMultiplier: 1.25
+  attackPattern:
+  - attackName: Heavy Slam
+    description: A crushing physical attack with a long wind-up.
+    attackKind: 0
+    abilityType: 0
+    baseDamage: 30
+    cooldownMoves: 3
+    armorPenetration: 0
+    curseCount: 0
+    damagePerCurse: 0
+    interruptible: 0
+    interruptCategory: 2
+    interruptMatchSize: 4
+  - attackName: Rotting Swipe
+    description: A broad physical follow-up.
+    attackKind: 0
+    abilityType: 0
+    baseDamage: 18
+    cooldownMoves: 2
+    armorPenetration: 0
+    curseCount: 0
+    damagePerCurse: 0
+    interruptible: 0
+    interruptCategory: 2
+    interruptMatchSize: 4
+  healthGrowthPerTier: 0.15
+  damageGrowthPerTier: 0.1
+  cooldownReductionEveryTiers: 3
+  minimumCooldownMoves: 1

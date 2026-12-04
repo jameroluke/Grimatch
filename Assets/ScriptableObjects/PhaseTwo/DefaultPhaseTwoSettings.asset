@@ -1,0 +1,86 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 5eba640564354d047b9e2caad48b8bfb, type: 3}
+  m_Name: DefaultPhaseTwoSettings
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.PhaseTwoSettings
+  maximumComboMeter: 100
+  playerMatchGain: 18
+  cascadeMatchGain: 24
+  inactivityDelay: 2.5
+  decayPerSecond: 10
+  invalidSwapPenalty: 30
+  criticalDamageMultiplier: 2
+  cascadeBonusPerStep: 0.1
+  maximumCascadeBonus: 0.4
+  comboBonusTiers:
+  - label: KINDLED
+    minimumMeter: 20
+    swordMultiplier: 1.1
+    magicMultiplier: 1.1
+    goldMultiplier: 1.15
+    criticalChance: 0.05
+  - label: BLAZING
+    minimumMeter: 50
+    swordMultiplier: 1.25
+    magicMultiplier: 1.3
+    goldMultiplier: 1.35
+    criticalChance: 0.12
+  - label: INFERNO
+    minimumMeter: 80
+    swordMultiplier: 1.45
+    magicMultiplier: 1.55
+    goldMultiplier: 1.65
+    criticalChance: 0.22
+  specialCreationRules:
+  - specialType: 3
+    minimumMatchSize: 4
+    maximumMatchSize: 4
+    categorySpecific: 1
+    requiredCategory: 3
+    allowCascades: 1
+  - specialType: 2
+    minimumMatchSize: 5
+    maximumMatchSize: 0
+    categorySpecific: 1
+    requiredCategory: 2
+    allowCascades: 1
+  - specialType: 1
+    minimumMatchSize: 5
+    maximumMatchSize: 5
+    categorySpecific: 0
+    requiredCategory: 0
+    allowCascades: 1
+  - specialType: 2
+    minimumMatchSize: 6
+    maximumMatchSize: 0
+    categorySpecific: 0
+    requiredCategory: 0
+    allowCascades: 1
+  bombRadius: 1
+  maximumSpecialActivations: 32
+  maximumCascadeSteps: 64
+  lanternMaximumEnergy: 100
+  lanternStartingEnergy: 60
+  lanternRestoreAmount: 25
+  specialPresentations:
+  - specialType: 1
+    shortLabel: BOMB
+    color: {r: 1, g: 0.34, b: 0.18, a: 1}
+  - specialType: 2
+    shortLabel: BOLT
+    color: {r: 0.35, g: 0.88, b: 1, a: 1}
+  - specialType: 3
+    shortLabel: LAMP
+    color: {r: 1, g: 0.78, b: 0.22, a: 1}
+  selectionAnimationDuration: 0.12
+  specialEffectDuration: 0.32
+  notificationDuration: 0.75
