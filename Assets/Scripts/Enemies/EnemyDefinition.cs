@@ -102,6 +102,13 @@ namespace Grimatch
         [Min(0f)] [SerializeField] private float magicDamageTakenMultiplier = 1f;
         [SerializeField] private EnemyAttackDefinition[] attackPattern;
 
+        [Header("Boss")]
+        [SerializeField] private bool isBoss;
+        [TextArea] [SerializeField] private string bossIntroduction;
+        [TextArea] [SerializeField] private string bossVictoryMessage;
+        [TextArea] [SerializeField] private string bossDefeatMessage;
+        [SerializeField] private BossPhaseDefinition[] bossPhases;
+
         [Header("Difficulty Scaling")]
         [Min(0f)] [SerializeField] private float healthGrowthPerTier = 0.15f;
         [Min(0f)] [SerializeField] private float damageGrowthPerTier = 0.1f;
@@ -130,6 +137,22 @@ namespace Grimatch
         public float DamageGrowthPerTier => damageGrowthPerTier;
         public int CooldownReductionEveryTiers => cooldownReductionEveryTiers;
         public int MinimumCooldownMoves => minimumCooldownMoves;
+        public bool IsBoss => isBoss;
+        public string BossIntroduction => bossIntroduction;
+        public string BossVictoryMessage => bossVictoryMessage;
+        public string BossDefeatMessage => bossDefeatMessage;
+        public int BossPhaseCount => bossPhases != null ? bossPhases.Length : 0;
+
+        public BossPhaseDefinition GetBossPhase(int index)
+        {
+            if (!isBoss || bossPhases == null || bossPhases.Length == 0)
+            {
+                throw new InvalidOperationException($"{name} has no boss phases.");
+            }
+
+            int clampedIndex = Mathf.Clamp(index, 0, bossPhases.Length - 1);
+            return bossPhases[clampedIndex];
+        }
 
         public EnemyAttackDefinition GetAttack(int index)
         {
@@ -143,6 +166,46 @@ namespace Grimatch
         }
 
 #if UNITY_EDITOR
+        public void ConfigureBossPrototype(
+            string id,
+            string enemyDisplayName,
+            string enemyArchetype,
+            string enemyDescription,
+            string hint,
+            Sprite enemyPortrait,
+            Color tint,
+            int health,
+            int reward,
+            string introduction,
+            string victoryMessage,
+            string defeatMessage,
+            BossPhaseDefinition[] phases)
+        {
+            enemyId = id;
+            displayName = enemyDisplayName;
+            archetype = enemyArchetype;
+            description = enemyDescription;
+            strategyHint = hint;
+            portrait = enemyPortrait;
+            portraitTint = tint;
+            maxHealth = Mathf.Max(1, health);
+            goldReward = Mathf.Max(0, reward);
+            physicalDamageTakenMultiplier = 1f;
+            magicDamageTakenMultiplier = 1f;
+            attackPattern = phases != null && phases.Length > 0
+                ? new[] { phases[0].GetAttack(0) }
+                : Array.Empty<EnemyAttackDefinition>();
+            isBoss = true;
+            bossIntroduction = introduction;
+            bossVictoryMessage = victoryMessage;
+            bossDefeatMessage = defeatMessage;
+            bossPhases = phases;
+            healthGrowthPerTier = 0.1f;
+            damageGrowthPerTier = 0.08f;
+            cooldownReductionEveryTiers = 99;
+            minimumCooldownMoves = 1;
+        }
+
         public void ConfigurePrototype(
             string id,
             string enemyDisplayName,
@@ -169,6 +232,8 @@ namespace Grimatch
             physicalDamageTakenMultiplier = Mathf.Max(0f, physicalMultiplier);
             magicDamageTakenMultiplier = Mathf.Max(0f, magicMultiplier);
             attackPattern = attacks;
+            isBoss = false;
+            bossPhases = null;
         }
 #endif
 

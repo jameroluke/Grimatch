@@ -1,0 +1,27 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6469b9cfeb6ce7d4997951038a46d976, type: 3}
+  m_Name: FrozenHeart
+  m_EditorClassIdentifier: Assembly-CSharp::Grimatch.RelicDefinition
+  relicId: frozen-heart
+  displayName: Frozen Heart
+  description: Shield matches delay the current enemy intent by 1 move.
+  unlockCondition: Discover in an expedition.
+  icon: {fileID: 8285492327132478450, guid: e8f17c7d59fcf0443b516171aff7d26a, type: 2}
+  rarity: 1
+  accentColor: {r: 0.4, g: 0.72, b: 1, a: 1}
+  effectType: 3
+  effectValue: 1
+  secondaryValue: 0
+  generatedSpecialType: 2
+  stackRule: 1
+  maximumStacks: 2

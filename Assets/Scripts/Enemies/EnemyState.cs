@@ -5,18 +5,28 @@ namespace Grimatch
 {
     public readonly struct EnemyDamageResult
     {
-        public EnemyDamageResult(int requestedDamage, int appliedDamage, float multiplier, string modifierText)
+        public EnemyDamageResult(
+            int requestedDamage,
+            int appliedDamage,
+            float multiplier,
+            string modifierText,
+            bool phaseTransitionQueued = false,
+            BossPhaseDefinition nextPhase = null)
         {
             RequestedDamage = requestedDamage;
             AppliedDamage = appliedDamage;
             Multiplier = multiplier;
             ModifierText = modifierText;
+            PhaseTransitionQueued = phaseTransitionQueued;
+            NextPhase = nextPhase;
         }
 
         public int RequestedDamage { get; }
         public int AppliedDamage { get; }
         public float Multiplier { get; }
         public string ModifierText { get; }
+        public bool PhaseTransitionQueued { get; }
+        public BossPhaseDefinition NextPhase { get; }
     }
 
     public readonly struct EnemyIntent
@@ -69,22 +79,24 @@ namespace Grimatch
     }
 
     /// <summary>
-    /// Mutable encounter state for one data-driven enemy. ScriptableObject data is never modified at runtime.
+    /// Mutable encounter state for normal enemies and phase-driven bosses.
     /// </summary>
     public sealed class EnemyState
     {
         private int attackIndex;
         private int movesRemaining;
         private int currentAttackTotalMoves;
+        private int currentIntentDelayApplied;
         private bool pendingAttackInterrupted;
         private bool lootClaimed;
 
         public EnemyState(EnemyDefinition definition, int difficultyTier)
         {
             Definition = definition != null ? definition : throw new ArgumentNullException(nameof(definition));
-            if (definition.AttackCount <= 0)
+            if ((!definition.IsBoss && definition.AttackCount <= 0) ||
+                (definition.IsBoss && definition.BossPhaseCount <= 0))
             {
-                throw new ArgumentException("EnemyDefinition requires at least one attack.", nameof(definition));
+                throw new ArgumentException("EnemyDefinition requires an attack pattern.", nameof(definition));
             }
 
             DifficultyTier = Mathf.Max(0, difficultyTier);
@@ -92,6 +104,7 @@ namespace Grimatch
                 1,
                 Mathf.RoundToInt(definition.MaxHealth * (1f + definition.HealthGrowthPerTier * DifficultyTier)));
             CurrentHealth = MaximumHealth;
+            ActivePhaseIndex = 0;
             attackIndex = 0;
             PrimeCurrentAttack();
         }
@@ -100,8 +113,16 @@ namespace Grimatch
         public int DifficultyTier { get; }
         public int MaximumHealth { get; }
         public int CurrentHealth { get; private set; }
+        public int ActivePhaseIndex { get; private set; }
         public bool IsDead => CurrentHealth <= 0;
-        public EnemyAttackDefinition CurrentAttack => Definition.GetAttack(attackIndex);
+        public bool IsBoss => Definition.IsBoss;
+        public bool HasPendingPhaseTransition { get; private set; }
+        public BossPhaseDefinition ActivePhase => IsBoss ? Definition.GetBossPhase(ActivePhaseIndex) : null;
+        public BossPhaseDefinition PendingPhase =>
+            HasPendingPhaseTransition && ActivePhaseIndex + 1 < Definition.BossPhaseCount
+                ? Definition.GetBossPhase(ActivePhaseIndex + 1)
+                : null;
+        public EnemyAttackDefinition CurrentAttack => GetCurrentAttack(attackIndex);
         public int MovesRemaining => movesRemaining;
 
         public EnemyDamageResult ApplyDamage(TileCategory source, int rawDamage)
@@ -111,25 +132,41 @@ namespace Grimatch
                 return new EnemyDamageResult(rawDamage, 0, 1f, string.Empty);
             }
 
-            float multiplier;
-            switch (source)
+            if (HasPendingPhaseTransition)
             {
-                case TileCategory.Sword:
-                    multiplier = Definition.PhysicalDamageTakenMultiplier;
-                    break;
-                case TileCategory.Magic:
-                    multiplier = Definition.MagicDamageTakenMultiplier;
-                    break;
-                default:
-                    multiplier = 1f;
-                    break;
+                return new EnemyDamageResult(rawDamage, 0, 1f, " (phase changing)", true, PendingPhase);
             }
 
+            float multiplier = GetDamageTakenMultiplier(source);
             int adjustedDamage = Mathf.Max(0, Mathf.RoundToInt(rawDamage * multiplier));
             int healthBeforeDamage = CurrentHealth;
-            CurrentHealth = Mathf.Max(0, CurrentHealth - adjustedDamage);
-            int appliedDamage = healthBeforeDamage - CurrentHealth;
+            bool queuedTransition = false;
+            BossPhaseDefinition nextPhase = null;
 
+            if (IsBoss && ActivePhaseIndex + 1 < Definition.BossPhaseCount)
+            {
+                nextPhase = Definition.GetBossPhase(ActivePhaseIndex + 1);
+                int thresholdHealth = Mathf.Clamp(
+                    Mathf.RoundToInt(MaximumHealth * nextPhase.StartHealthFraction),
+                    1,
+                    MaximumHealth - 1);
+                if (healthBeforeDamage > thresholdHealth && healthBeforeDamage - adjustedDamage <= thresholdHealth)
+                {
+                    CurrentHealth = thresholdHealth;
+                    queuedTransition = true;
+                    HasPendingPhaseTransition = true;
+                }
+                else
+                {
+                    CurrentHealth = Mathf.Max(0, CurrentHealth - adjustedDamage);
+                }
+            }
+            else
+            {
+                CurrentHealth = Mathf.Max(0, CurrentHealth - adjustedDamage);
+            }
+
+            int appliedDamage = healthBeforeDamage - CurrentHealth;
             string modifierText = string.Empty;
             if (multiplier > 1.01f)
             {
@@ -140,13 +177,34 @@ namespace Grimatch
                 modifierText = " (resisted)";
             }
 
-            return new EnemyDamageResult(rawDamage, appliedDamage, multiplier, modifierText);
+            return new EnemyDamageResult(
+                rawDamage,
+                appliedDamage,
+                multiplier,
+                modifierText,
+                queuedTransition,
+                queuedTransition ? nextPhase : null);
+        }
+
+        public bool CommitPhaseTransition()
+        {
+            if (!HasPendingPhaseTransition || !IsBoss || ActivePhaseIndex + 1 >= Definition.BossPhaseCount)
+            {
+                return false;
+            }
+
+            ActivePhaseIndex++;
+            HasPendingPhaseTransition = false;
+            attackIndex = 0;
+            pendingAttackInterrupted = false;
+            PrimeCurrentAttack();
+            return true;
         }
 
         public bool ObserveMatch(TileCategory category, int matchSize)
         {
             EnemyAttackDefinition attack = CurrentAttack;
-            if (IsDead || pendingAttackInterrupted || !attack.Interruptible)
+            if (IsDead || HasPendingPhaseTransition || pendingAttackInterrupted || !attack.Interruptible)
             {
                 return false;
             }
@@ -169,7 +227,7 @@ namespace Grimatch
 
         public EnemyTurnResult AdvanceAfterPlayerMove(int activeCurseCount)
         {
-            if (IsDead)
+            if (IsDead || HasPendingPhaseTransition)
             {
                 return default;
             }
@@ -202,6 +260,21 @@ namespace Grimatch
             return new EnemyTurnResult(true, true, false, attack, damage, curses, message);
         }
 
+        public int DelayCurrentIntent(int requestedMoves, int maximumAddedMoves)
+        {
+            if (IsDead || HasPendingPhaseTransition || requestedMoves <= 0 || maximumAddedMoves <= 0)
+            {
+                return 0;
+            }
+
+            int remainingAllowance = Mathf.Max(0, maximumAddedMoves - currentIntentDelayApplied);
+            int applied = Mathf.Min(requestedMoves, remainingAllowance);
+            movesRemaining += applied;
+            currentAttackTotalMoves += applied;
+            currentIntentDelayApplied += applied;
+            return applied;
+        }
+
         public int ClaimGoldReward()
         {
             if (!IsDead || lootClaimed)
@@ -211,6 +284,44 @@ namespace Grimatch
 
             lootClaimed = true;
             return Definition.GoldReward;
+        }
+
+        private float GetDamageTakenMultiplier(TileCategory source)
+        {
+            if (IsBoss)
+            {
+                if (source == TileCategory.Sword)
+                {
+                    return ActivePhase.PhysicalDamageTakenMultiplier;
+                }
+
+                if (source == TileCategory.Magic)
+                {
+                    return ActivePhase.MagicDamageTakenMultiplier;
+                }
+
+                return 1f;
+            }
+
+            switch (source)
+            {
+                case TileCategory.Sword:
+                    return Definition.PhysicalDamageTakenMultiplier;
+                case TileCategory.Magic:
+                    return Definition.MagicDamageTakenMultiplier;
+                default:
+                    return 1f;
+            }
+        }
+
+        private EnemyAttackDefinition GetCurrentAttack(int index)
+        {
+            return IsBoss ? ActivePhase.GetAttack(index) : Definition.GetAttack(index);
+        }
+
+        private int GetAttackCount()
+        {
+            return IsBoss ? ActivePhase.AttackCount : Definition.AttackCount;
         }
 
         private int GetScaledDamage(EnemyAttackDefinition attack, int activeCurseCount)
@@ -234,7 +345,7 @@ namespace Grimatch
 
         private void AdvancePattern()
         {
-            attackIndex = (attackIndex + 1) % Definition.AttackCount;
+            attackIndex = (attackIndex + 1) % GetAttackCount();
             pendingAttackInterrupted = false;
             PrimeCurrentAttack();
         }
@@ -243,6 +354,7 @@ namespace Grimatch
         {
             currentAttackTotalMoves = GetScaledCooldown(CurrentAttack);
             movesRemaining = currentAttackTotalMoves;
+            currentIntentDelayApplied = 0;
             pendingAttackInterrupted = false;
         }
 

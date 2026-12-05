@@ -19,7 +19,9 @@ namespace Grimatch
         };
 
         [SerializeField] private EnemyDefinition[] enemyRoster;
+        [SerializeField] private EnemyDefinition bossDefinition;
         [SerializeField] private EnemyPresentation presentation;
+        [SerializeField] private BossPresentation bossPresentation;
 
         public event Action<int> EnemySelectionRequested;
 
@@ -30,12 +32,17 @@ namespace Grimatch
         public int RosterCount => enemyRoster != null ? enemyRoster.Length : 0;
         public bool IsDead => CurrentEnemy == null || CurrentEnemy.IsDead;
         public EnemyDefinition CurrentDefinition => CurrentEnemy != null ? CurrentEnemy.Definition : null;
+        public bool IsBossEncounter => CurrentEnemy != null && CurrentEnemy.IsBoss;
+        public BossPresentation BossPresentation => bossPresentation;
 
         public bool IsConfigured
         {
             get
             {
-                if (presentation == null || !presentation.IsConfigured || enemyRoster == null || enemyRoster.Length < 5)
+                if (presentation == null || !presentation.IsConfigured ||
+                    bossPresentation == null || !bossPresentation.IsConfigured ||
+                    bossDefinition == null || !bossDefinition.IsBoss || bossDefinition.BossPhaseCount != 3 ||
+                    enemyRoster == null || enemyRoster.Length < 5)
                 {
                     return false;
                 }
@@ -81,18 +88,31 @@ namespace Grimatch
             }
         }
 
-        public void BeginEncounter(int rosterIndex, int difficultyTier, int activeCurseCount)
+        public void BeginEncounter(
+            int rosterIndex,
+            int difficultyTier,
+            int activeCurseCount,
+            bool bossEncounter = false)
         {
             if (!IsConfigured)
             {
                 throw new InvalidOperationException("EnemyManager is not fully configured.");
             }
 
-            CurrentIndex = WrapIndex(rosterIndex);
+            CurrentIndex = bossEncounter ? -1 : WrapIndex(rosterIndex);
             this.activeCurseCount = Mathf.Max(0, activeCurseCount);
             deathPresented = false;
-            CurrentEnemy = new EnemyState(enemyRoster[CurrentIndex], difficultyTier);
-            presentation.Bind(CurrentEnemy, CurrentIndex, RosterCount, this.activeCurseCount);
+            EnemyDefinition definition = bossEncounter ? bossDefinition : enemyRoster[CurrentIndex];
+            CurrentEnemy = new EnemyState(definition, difficultyTier);
+            presentation.Bind(CurrentEnemy, Mathf.Max(0, CurrentIndex), RosterCount, this.activeCurseCount);
+            if (bossEncounter)
+            {
+                bossPresentation.Bind(CurrentEnemy);
+            }
+            else
+            {
+                bossPresentation.ResetPresentation();
+            }
         }
 
         public EnemyDamageResult ApplyPlayerDamage(TileCategory category, int rawDamage)
@@ -109,6 +129,11 @@ namespace Grimatch
             }
 
             presentation.RefreshState(CurrentEnemy, activeCurseCount);
+            if (IsBossEncounter)
+            {
+                bossPresentation.Refresh(CurrentEnemy);
+            }
+
             if (CurrentEnemy.IsDead && !deathPresented)
             {
                 deathPresented = true;
@@ -118,9 +143,43 @@ namespace Grimatch
             return result;
         }
 
+        public bool HasPendingBossTransition =>
+            CurrentEnemy != null && CurrentEnemy.IsBoss && CurrentEnemy.HasPendingPhaseTransition;
+
+        public BossPhaseDefinition PendingBossPhase =>
+            HasPendingBossTransition ? CurrentEnemy.PendingPhase : null;
+
+        public bool CommitBossPhaseTransition()
+        {
+            if (CurrentEnemy == null || !CurrentEnemy.CommitPhaseTransition())
+            {
+                return false;
+            }
+
+            presentation.RefreshState(CurrentEnemy, activeCurseCount);
+            bossPresentation.Refresh(CurrentEnemy);
+            return true;
+        }
+
         public bool ObserveMatch(TileCategory category, int matchSize)
         {
             return CurrentEnemy != null && CurrentEnemy.ObserveMatch(category, matchSize);
+        }
+
+        public int DelayCurrentIntent(int requestedMoves, int maximumAddedMoves)
+        {
+            if (CurrentEnemy == null || CurrentEnemy.IsDead)
+            {
+                return 0;
+            }
+
+            int applied = CurrentEnemy.DelayCurrentIntent(requestedMoves, maximumAddedMoves);
+            if (applied > 0)
+            {
+                presentation.RefreshState(CurrentEnemy, activeCurseCount);
+            }
+
+            return applied;
         }
 
         public EnemyTurnResult AdvanceAfterPlayerMove(int activeCurseCount)
@@ -139,9 +198,19 @@ namespace Grimatch
             else if (result.Executed)
             {
                 presentation.PlayAttack();
+                if (IsBossEncounter &&
+                    (result.Attack.AttackKind == EnemyAttackKind.Special ||
+                     result.Attack.AbilityType != EnemyAbilityType.Damage))
+                {
+                    bossPresentation.ShowSpecialAttack(result);
+                }
             }
 
             presentation.RefreshState(CurrentEnemy, activeCurseCount);
+            if (IsBossEncounter)
+            {
+                bossPresentation.Refresh(CurrentEnemy);
+            }
             return result;
         }
 
@@ -151,12 +220,22 @@ namespace Grimatch
             if (CurrentEnemy != null)
             {
                 presentation.RefreshState(CurrentEnemy, this.activeCurseCount);
+                if (IsBossEncounter)
+                {
+                    bossPresentation.Refresh(CurrentEnemy);
+                }
             }
         }
 
         public int ClaimGoldReward()
         {
             return CurrentEnemy != null ? CurrentEnemy.ClaimGoldReward() : 0;
+        }
+
+        public void ResetEncounterPresentation()
+        {
+            presentation.SetBossMode(false);
+            bossPresentation.ResetPresentation();
         }
 
         public void SetSelectionInteractable(bool interactable)

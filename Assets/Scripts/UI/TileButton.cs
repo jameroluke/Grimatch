@@ -92,9 +92,11 @@ namespace Grimatch
         public void SetSelected(bool selected)
         {
             CacheComponents();
-            outline.enabled = selected;
-            outline.effectColor = SelectionColor;
-            outline.effectDistance = new Vector2(4f, -4f);
+            outline.enabled = selected || PresentationPreferences.HighContrast;
+            outline.effectColor = PresentationPreferences.HighContrast ? Color.white : SelectionColor;
+            outline.effectDistance = PresentationPreferences.HighContrast
+                ? new Vector2(2f, -2f)
+                : new Vector2(4f, -4f);
             StartVisualRoutine(AnimateSelection(
                 selected ? 1.08f : 1f,
                 phaseTwoSettings != null ? phaseTwoSettings.SelectionAnimationDuration : 0.12f));
@@ -146,7 +148,7 @@ namespace Grimatch
 
             Vector3 firstStart = visualRoot.position;
             Vector3 secondStart = other.visualRoot.position;
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
 
             while (elapsed < safeDuration)
@@ -337,7 +339,7 @@ namespace Grimatch
         {
             Vector3 startScale = visualRoot.localScale;
             Vector3 endScale = Vector3.one * targetScale;
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
 
             while (elapsed < safeDuration)
@@ -354,7 +356,7 @@ namespace Grimatch
 
         private IEnumerator AnimateDestruction(float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
             Vector3 startScale = visualRoot.localScale;
 
@@ -373,7 +375,7 @@ namespace Grimatch
 
         private IEnumerator AnimateFall(float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
             visualRoot.anchoredPosition = new Vector2(0f, 38f);
             visualRoot.localScale = Vector3.one * 0.9f;
@@ -398,7 +400,7 @@ namespace Grimatch
 
         private IEnumerator AnimateSpecial(Color color, float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
             Color originalColor = background.color;
 

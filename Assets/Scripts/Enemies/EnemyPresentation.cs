@@ -33,12 +33,14 @@ namespace Grimatch
         [SerializeField] private TMP_Text rosterText;
 
         private EnemyDefinition currentDefinition;
+        private EnemyAttackDefinition lastTelegraphedAttack;
         private RectTransform portraitRect;
         private Animation portraitAnimation;
         private Vector2 authoredPortraitPosition;
         private Vector3 authoredPortraitScale;
         private Color authoredPortraitColor;
         private Coroutine actionRoutine;
+        private Coroutine telegraphRoutine;
         private Action previousHandler;
         private Action nextHandler;
         private bool defeated;
@@ -73,6 +75,12 @@ namespace Grimatch
                 actionRoutine != null ||
                 (portraitAnimation != null && portraitAnimation.isPlaying))
             {
+                return;
+            }
+
+            if (PresentationPreferences.ReducedMotion)
+            {
+                portraitRect.localScale = authoredPortraitScale;
                 return;
             }
 
@@ -120,10 +128,10 @@ namespace Grimatch
             authoredPortraitColor = currentDefinition.PortraitTint;
             enemyTypeText.text = currentDefinition.Archetype.ToUpperInvariant();
             enemyNameText.text = currentDefinition.DisplayName.ToUpperInvariant();
-            weaknessText.text = currentDefinition.StrategyHint;
+            weaknessText.text = state.IsBoss ? state.ActivePhase.StrategyHint : currentDefinition.StrategyHint;
             rosterText.text = $"{rosterIndex + 1} / {Mathf.Max(1, rosterCount)}";
+            SetBossMode(state.IsBoss);
             RefreshState(state, activeCurseCount);
-            TryPlayClip(currentDefinition.IdleAnimation);
         }
 
         public void RefreshState(EnemyState state, int activeCurseCount)
@@ -131,6 +139,11 @@ namespace Grimatch
             if (state == null)
             {
                 return;
+            }
+
+            if (state.IsBoss)
+            {
+                weaknessText.text = state.ActivePhase.StrategyHint;
             }
 
             healthText.text = $"{state.Definition.DisplayName.ToUpperInvariant()}  {state.CurrentHealth} / {state.MaximumHealth}";
@@ -143,6 +156,24 @@ namespace Grimatch
         public void ShowIntent(EnemyIntent intent)
         {
             EnemyAttackDefinition attack = intent.Attack;
+            if (!ReferenceEquals(lastTelegraphedAttack, attack))
+            {
+                lastTelegraphedAttack = attack;
+                if (portraitAnimation != null && portraitAnimation.isPlaying)
+                {
+                    if (telegraphRoutine != null)
+                    {
+                        StopCoroutine(telegraphRoutine);
+                    }
+
+                    telegraphRoutine = StartCoroutine(PlayTelegraphAfterCurrentAnimation(attack));
+                }
+                else
+                {
+                    TryPlayClip(currentDefinition != null ? currentDefinition.TelegraphAnimation : null);
+                }
+            }
+
             Color telegraphColor = GetTelegraphColor(attack.AttackKind);
             telegraphPanel.color = new Color(telegraphColor.r, telegraphColor.g, telegraphColor.b, 0.9f);
             telegraphIcon.text = GetTelegraphIcon(attack.AttackKind);
@@ -157,6 +188,14 @@ namespace Grimatch
             cooldownFill.fillAmount = intent.TotalMoves > 0
                 ? Mathf.Clamp01(1f - (float)intent.MovesRemaining / intent.TotalMoves)
                 : 1f;
+        }
+
+        public void SetBossMode(bool bossMode)
+        {
+            previousEnemyButton.gameObject.SetActive(!bossMode);
+            nextEnemyButton.gameObject.SetActive(!bossMode);
+            rosterText.gameObject.SetActive(!bossMode);
+            healthFill.transform.parent.gameObject.SetActive(!bossMode);
         }
 
         public void SetSelectionInteractable(bool interactable)
@@ -192,6 +231,13 @@ namespace Grimatch
         public void PlayDeath()
         {
             defeated = true;
+            lastTelegraphedAttack = null;
+            if (telegraphRoutine != null)
+            {
+                StopCoroutine(telegraphRoutine);
+                telegraphRoutine = null;
+            }
+
             if (!TryPlayClip(currentDefinition != null ? currentDefinition.DeathAnimation : null))
             {
                 StartAction(AnimateDeath());
@@ -202,6 +248,8 @@ namespace Grimatch
         {
             StopAllCoroutines();
             actionRoutine = null;
+            telegraphRoutine = null;
+            lastTelegraphedAttack = null;
             defeated = false;
             RestorePortraitState();
         }
@@ -247,7 +295,7 @@ namespace Grimatch
 
         private bool TryPlayClip(AnimationClip clip)
         {
-            if (clip == null || portraitAnimation == null || !clip.legacy)
+            if (PresentationPreferences.ReducedMotion || clip == null || portraitAnimation == null || !clip.legacy)
             {
                 return false;
             }
@@ -260,6 +308,21 @@ namespace Grimatch
 
             portraitAnimation.Play(clipName);
             return true;
+        }
+
+        private IEnumerator PlayTelegraphAfterCurrentAnimation(EnemyAttackDefinition attack)
+        {
+            while (portraitAnimation != null && portraitAnimation.isPlaying)
+            {
+                yield return null;
+            }
+
+            if (!defeated && ReferenceEquals(lastTelegraphedAttack, attack))
+            {
+                TryPlayClip(currentDefinition != null ? currentDefinition.TelegraphAnimation : null);
+            }
+
+            telegraphRoutine = null;
         }
 
         private void StartAction(IEnumerator routine)
@@ -275,7 +338,7 @@ namespace Grimatch
 
         private IEnumerator AnimateHit()
         {
-            float duration = 0.22f;
+            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.22f));
             float elapsed = 0f;
             while (elapsed < duration)
             {
@@ -292,7 +355,7 @@ namespace Grimatch
 
         private IEnumerator AnimateAttack()
         {
-            float duration = 0.34f;
+            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.34f));
             float elapsed = 0f;
             while (elapsed < duration)
             {
@@ -310,7 +373,7 @@ namespace Grimatch
 
         private IEnumerator AnimateInterrupt()
         {
-            float duration = 0.38f;
+            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.38f));
             float elapsed = 0f;
             Color interruptColor = new Color(0.35f, 0.88f, 1f, 1f);
             while (elapsed < duration)
@@ -329,7 +392,7 @@ namespace Grimatch
 
         private IEnumerator AnimateDeath()
         {
-            float duration = 0.55f;
+            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.55f));
             float elapsed = 0f;
             Color startColor = authoredPortraitColor;
             while (elapsed < duration)

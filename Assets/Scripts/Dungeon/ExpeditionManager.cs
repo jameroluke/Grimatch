@@ -8,6 +8,7 @@ namespace Grimatch
     {
         [SerializeField] private ExpeditionSettings settings;
         [SerializeField] private ExpeditionPresentation presentation;
+        [SerializeField] private RunBuildManager buildManager;
 
         private readonly List<DungeonRoomChoice> routeChoices = new List<DungeonRoomChoice>();
         private System.Random random;
@@ -16,17 +17,35 @@ namespace Grimatch
         private float timeGainMultiplier = 1f;
         private bool darknessWarningShown;
         private bool resolutionPaused;
+        private bool failurePending;
+        private RelicContinuation pendingRelicContinuation;
+        private string pendingRoomTitle;
+        private string pendingRoomOutcome;
+
+        private enum RelicContinuation
+        {
+            None,
+            Treasure,
+            Elite
+        }
 
         public event Action<CombatEncounterPlan> CombatEncounterRequested;
+        public event Action<ExpeditionEndReason> ExpeditionFailureRequested;
         public event Action<ExpeditionResult> ExpeditionEnded;
         public event Action<string> MessageRaised;
+        public event Action<int> PlayerDamaged;
+        public event Action LootCollected;
 
         public ExpeditionState State { get; private set; }
         public CombatState PlayerState => State != null ? State.PlayerState : null;
         public CombatEncounterPlan CurrentCombatPlan { get; private set; }
         public ExpeditionSettings Settings => settings;
+        public RunBuildManager BuildManager => buildManager;
 
-        public bool IsConfigured => settings != null && presentation != null && presentation.IsConfigured;
+        public bool IsConfigured =>
+            settings != null &&
+            presentation != null && presentation.IsConfigured &&
+            buildManager != null && buildManager.IsConfigured;
         public bool IsActive => State != null && State.Phase != ExpeditionPhase.Ended && State.Phase != ExpeditionPhase.Idle;
 
         private void Awake()
@@ -35,6 +54,11 @@ namespace Grimatch
             {
                 presentation.SetHandlers(SelectRoom, ContinueAfterRoomEvent, Extract);
             }
+
+            if (buildManager != null)
+            {
+                buildManager.MessageRaised += RelayBuildMessage;
+            }
         }
 
         private void OnDestroy()
@@ -42,6 +66,11 @@ namespace Grimatch
             if (presentation != null)
             {
                 presentation.RemoveHandlers();
+            }
+
+            if (buildManager != null)
+            {
+                buildManager.MessageRaised -= RelayBuildMessage;
             }
         }
 
@@ -59,7 +88,9 @@ namespace Grimatch
             }
 
             bool survivalPaused = settings.PauseSurvivalDuringRouteSelection &&
-                                  (State.Phase == ExpeditionPhase.ChoosingRoute || State.Phase == ExpeditionPhase.RoomEvent);
+                                  (State.Phase == ExpeditionPhase.ChoosingRoute ||
+                                   State.Phase == ExpeditionPhase.RoomEvent ||
+                                   State.Phase == ExpeditionPhase.ChoosingRelic);
             if (survivalPaused)
             {
                 RefreshHud();
@@ -70,14 +101,14 @@ namespace Grimatch
             State.TickTime(deltaTime);
             if (State.TimeRemaining <= 0f)
             {
-                EndExpedition(ExpeditionEndReason.Timeout);
+                RequestFailure(ExpeditionEndReason.Timeout);
                 return;
             }
 
             TickLantern(deltaTime);
             if (PlayerState.PlayerIsDead)
             {
-                EndExpedition(ExpeditionEndReason.Death);
+                RequestFailure(ExpeditionEndReason.Death);
                 return;
             }
 
@@ -100,11 +131,26 @@ namespace Grimatch
             darknessDamageElapsed = 0f;
             darknessWarningShown = false;
             resolutionPaused = false;
+            failurePending = false;
+            pendingRelicContinuation = RelicContinuation.None;
             timeGainMultiplier = 1f;
+            buildManager.BeginRun(seed ^ 0x2F39);
+            RunModifiers modifiers = buildManager.Modifiers;
+            int modifiedHealth = Mathf.Max(1, playerMaxHealth + modifiers.MaximumHealthBonus);
+            int modifiedLanternMaximum = Mathf.Max(1, lanternMaximumEnergy + modifiers.MaximumLanternBonus);
+            int modifiedLanternStarting = Mathf.Clamp(
+                lanternStartingEnergy + modifiers.MaximumLanternBonus,
+                0,
+                modifiedLanternMaximum);
             CombatState playerState = new CombatState(
-                playerMaxHealth,
-                lanternMaximumEnergy,
-                lanternStartingEnergy);
+                modifiedHealth,
+                modifiedLanternMaximum,
+                modifiedLanternStarting);
+            playerState.ConfigureBuild(
+                modifiers.HealingMultiplier,
+                modifiers.IncomingDamageMultiplier,
+                modifiers.StartingArmor,
+                buildManager.TryConsumeLastSpark);
             State = new ExpeditionState(settings, playerState);
             CurrentCombatPlan = default;
             GenerateRoute();
@@ -119,23 +165,32 @@ namespace Grimatch
                 return;
             }
 
-            int goldReward = Mathf.Max(0, enemyGoldReward);
+            int baseGoldReward = Mathf.Max(0, enemyGoldReward);
             float timeBonus = settings.EnemyDefeatTimeBonus;
             if (CurrentCombatPlan.IsElite)
             {
-                goldReward += settings.EliteGoldBonus;
+                baseGoldReward += settings.EliteGoldBonus;
                 timeBonus = settings.EliteDefeatTimeBonus;
             }
 
+            int goldReward = Mathf.Max(0, Mathf.RoundToInt(baseGoldReward * buildManager.Modifiers.GoldMultiplier));
             PlayerState.AddGold(goldReward);
             State.RecordGoldEarned(goldReward);
             float appliedTime = State.AddTime(timeBonus, timeGainMultiplier);
-            State.CompleteRoom(true);
+            State.CompleteRoom(true, CurrentCombatPlan.IsBoss);
             MessageRaised?.Invoke($"Enemy defeated: +{goldReward} gold and +{appliedTime:0} seconds.");
 
             if (CurrentCombatPlan.IsBoss || State.CurrentFloor >= settings.MaximumFloors)
             {
+                string bossReward = buildManager.GrantBossReward();
+                State.RecordBossReward(bossReward);
                 EndExpedition(ExpeditionEndReason.BossCleared);
+                return;
+            }
+
+            if (CurrentCombatPlan.IsElite)
+            {
+                RequestRelicReward("Elite", RelicContinuation.Elite);
                 return;
             }
 
@@ -152,6 +207,7 @@ namespace Grimatch
             float rawBonus = settings.ComboTimeBonus +
                              Mathf.Max(0, matchGroupCount - settings.ComboTimeThreshold) * settings.BonusPerExtraCombo;
             rawBonus = Mathf.Min(rawBonus, settings.MaximumComboTimeBonus);
+            rawBonus *= buildManager.Modifiers.ComboTimeMultiplier;
             float applied = State.AddTime(rawBonus, timeGainMultiplier);
             if (applied > 0f)
             {
@@ -164,7 +220,13 @@ namespace Grimatch
 
         public void FailPlayerDeath()
         {
-            EndExpedition(ExpeditionEndReason.Death);
+            CompleteFailure(ExpeditionEndReason.Death);
+        }
+
+        public void CompleteFailure(ExpeditionEndReason reason)
+        {
+            failurePending = false;
+            EndExpedition(reason);
         }
 
         public void RefreshHud()
@@ -223,7 +285,7 @@ namespace Grimatch
 
             if (roomType == DungeonRoomType.Boss)
             {
-                enemyIndex = 4;
+                enemyIndex = -1;
                 difficultyTier += 1;
             }
             else if (roomType == DungeonRoomType.Elite)
@@ -247,10 +309,19 @@ namespace Grimatch
             switch (choice.RoomType)
             {
                 case DungeonRoomType.Treasure:
-                    int gold = random.Next(settings.TreasureGoldMinimum, settings.TreasureGoldMaximum + 1);
+                    int baseGold = random.Next(settings.TreasureGoldMinimum, settings.TreasureGoldMaximum + 1);
+                    int gold = Mathf.Max(0, Mathf.RoundToInt(
+                        baseGold * buildManager.Modifiers.GoldMultiplier * buildManager.Modifiers.TreasureGoldMultiplier));
                     PlayerState.AddGold(gold);
                     State.RecordGoldEarned(gold);
-                    float time = State.AddTime(settings.TreasureTimeBonus, timeGainMultiplier);
+                    if (gold > 0)
+                    {
+                        LootCollected?.Invoke();
+                    }
+
+                    float time = State.AddTime(
+                        settings.TreasureTimeBonus * buildManager.Modifiers.TreasureTimeMultiplier,
+                        timeGainMultiplier);
                     outcome = $"You recover {gold} gold and {time:0} seconds from a sealed cache.";
                     break;
                 case DungeonRoomType.Rest:
@@ -277,8 +348,16 @@ namespace Grimatch
             }
 
             State.CompleteRoom(false);
-            presentation.ShowRoomEvent(choice.Title, outcome);
             MessageRaised?.Invoke(outcome);
+            if (choice.RoomType == DungeonRoomType.Treasure)
+            {
+                pendingRoomTitle = choice.Title;
+                pendingRoomOutcome = outcome;
+                RequestRelicReward("Treasure", RelicContinuation.Treasure);
+                return;
+            }
+
+            presentation.ShowRoomEvent(choice.Title, outcome);
             RefreshHud();
         }
 
@@ -366,6 +445,64 @@ namespace Grimatch
             }
         }
 
+        private void RequestRelicReward(string sourceLabel, RelicContinuation continuation)
+        {
+            pendingRelicContinuation = continuation;
+            State.Phase = ExpeditionPhase.ChoosingRelic;
+            presentation.HideRoute();
+            bool started = buildManager.RequestRelicChoice(sourceLabel, CompleteRelicRewardSelection);
+            if (!started)
+            {
+                CompleteRelicRewardSelection(null);
+            }
+
+            RefreshHud();
+        }
+
+        private void CompleteRelicRewardSelection(RelicDefinition relic)
+        {
+            ApplyBuildModifiers();
+            RelicContinuation continuation = pendingRelicContinuation;
+            pendingRelicContinuation = RelicContinuation.None;
+            switch (continuation)
+            {
+                case RelicContinuation.Treasure:
+                    State.Phase = ExpeditionPhase.RoomEvent;
+                    presentation.ShowRoomEvent(pendingRoomTitle, pendingRoomOutcome);
+                    pendingRoomTitle = string.Empty;
+                    pendingRoomOutcome = string.Empty;
+                    break;
+                case RelicContinuation.Elite:
+                    GenerateRoute();
+                    break;
+                default:
+                    GenerateRoute();
+                    break;
+            }
+
+            RefreshHud();
+        }
+
+        private void ApplyBuildModifiers()
+        {
+            if (PlayerState == null)
+            {
+                return;
+            }
+
+            RunModifiers modifiers = buildManager.Modifiers;
+            PlayerState.ConfigureBuild(
+                modifiers.HealingMultiplier,
+                modifiers.IncomingDamageMultiplier,
+                modifiers.StartingArmor,
+                buildManager.TryConsumeLastSpark);
+        }
+
+        private void RelayBuildMessage(string message)
+        {
+            MessageRaised?.Invoke(message);
+        }
+
         private void TickLantern(float deltaTime)
         {
             if (PlayerState.LanternEnergy > 0)
@@ -373,9 +510,11 @@ namespace Grimatch
                 darknessDamageElapsed = 0f;
                 darknessWarningShown = false;
                 lanternDrainElapsed += deltaTime;
-                while (lanternDrainElapsed >= settings.LanternDrainInterval)
+                float effectiveDrainInterval = settings.LanternDrainInterval /
+                                               Mathf.Max(0.1f, buildManager.Modifiers.LanternDrainMultiplier);
+                while (lanternDrainElapsed >= effectiveDrainInterval)
                 {
-                    lanternDrainElapsed -= settings.LanternDrainInterval;
+                    lanternDrainElapsed -= effectiveDrainInterval;
                     PlayerState.ConsumeLanternEnergy(settings.LanternDrainAmount);
                 }
 
@@ -393,8 +532,31 @@ namespace Grimatch
             {
                 darknessDamageElapsed -= settings.DarknessDamageInterval;
                 int damage = PlayerState.ApplyDirectDamage(settings.DarknessDamage);
+                if (damage > 0)
+                {
+                    PlayerDamaged?.Invoke(damage);
+                }
+
                 MessageRaised?.Invoke($"Darkness deals {damage} damage.");
             }
+        }
+
+        private void RequestFailure(ExpeditionEndReason reason)
+        {
+            if (failurePending || State == null || State.Phase == ExpeditionPhase.Ended)
+            {
+                return;
+            }
+
+            if (CurrentCombatPlan.IsBoss && State.Phase == ExpeditionPhase.InCombat && ExpeditionFailureRequested != null)
+            {
+                failurePending = true;
+                resolutionPaused = true;
+                ExpeditionFailureRequested.Invoke(reason);
+                return;
+            }
+
+            CompleteFailure(reason);
         }
 
         private void EndExpedition(ExpeditionEndReason reason)

@@ -345,7 +345,7 @@ namespace Grimatch
             Vector2 startingPosition = GetAuthoredTextPosition(label);
             rectTransform.anchoredPosition = startingPosition;
             float elapsed = 0f;
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
 
             while (elapsed < safeDuration)
             {
@@ -365,7 +365,7 @@ namespace Grimatch
 
         private IEnumerator AnimateFlash(Color color, float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, duration);
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
             float elapsed = 0f;
             color.a = 0f;
             powerfulAttackFlash.color = color;
@@ -374,7 +374,7 @@ namespace Grimatch
             {
                 elapsed += Time.deltaTime;
                 float progress = Mathf.Clamp01(elapsed / safeDuration);
-                color.a = Mathf.Sin(progress * Mathf.PI) * 0.35f;
+                color.a = Mathf.Sin(progress * Mathf.PI) * (PresentationPreferences.ReducedMotion ? 0.12f : 0.35f);
                 powerfulAttackFlash.color = color;
                 yield return null;
             }

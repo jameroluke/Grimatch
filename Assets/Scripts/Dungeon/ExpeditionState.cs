@@ -19,6 +19,7 @@ namespace Grimatch
         ChoosingRoute,
         InCombat,
         RoomEvent,
+        ChoosingRelic,
         Ended
     }
 
@@ -82,6 +83,8 @@ namespace Grimatch
             int floorsReached,
             int roomsCompleted,
             int enemiesDefeated,
+            int bossesDefeated,
+            string bossRewardName,
             int goldCollected,
             int goldRemaining,
             float timeRemaining,
@@ -91,6 +94,8 @@ namespace Grimatch
             FloorsReached = floorsReached;
             RoomsCompleted = roomsCompleted;
             EnemiesDefeated = enemiesDefeated;
+            BossesDefeated = bossesDefeated;
+            BossRewardName = bossRewardName;
             GoldCollected = goldCollected;
             GoldRemaining = goldRemaining;
             TimeRemaining = timeRemaining;
@@ -101,6 +106,8 @@ namespace Grimatch
         public int FloorsReached { get; }
         public int RoomsCompleted { get; }
         public int EnemiesDefeated { get; }
+        public int BossesDefeated { get; }
+        public string BossRewardName { get; }
         public int GoldCollected { get; }
         public int GoldRemaining { get; }
         public float TimeRemaining { get; }
@@ -129,6 +136,8 @@ namespace Grimatch
         public int CurrentFloor { get; private set; }
         public int RoomsCompleted { get; private set; }
         public int EnemiesDefeated { get; private set; }
+        public int BossesDefeated { get; private set; }
+        public string BossRewardName { get; private set; }
         public int GoldEarned { get; private set; }
         public float TimeRemaining { get; private set; }
         public bool HasCurrentRoom { get; private set; }
@@ -145,7 +154,7 @@ namespace Grimatch
             HasCurrentRoom = true;
         }
 
-        public void CompleteRoom(bool enemyDefeated)
+        public void CompleteRoom(bool enemyDefeated, bool bossDefeated = false)
         {
             if (!HasCurrentRoom)
             {
@@ -158,7 +167,17 @@ namespace Grimatch
                 EnemiesDefeated++;
             }
 
+            if (bossDefeated)
+            {
+                BossesDefeated++;
+            }
+
             HasCurrentRoom = false;
+        }
+
+        public void RecordBossReward(string rewardName)
+        {
+            BossRewardName = rewardName ?? string.Empty;
         }
 
         public void RecordGoldEarned(int amount)
@@ -185,6 +204,8 @@ namespace Grimatch
                 CurrentFloor,
                 RoomsCompleted,
                 EnemiesDefeated,
+                BossesDefeated,
+                BossRewardName,
                 GoldEarned,
                 PlayerState.Gold,
                 TimeRemaining,

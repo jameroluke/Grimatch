@@ -20,6 +20,8 @@ namespace Grimatch
         [SerializeField] private PhaseTwoSettings phaseTwoSettings;
         [SerializeField] private EnemyManager enemyManager;
         [SerializeField] private ExpeditionManager expeditionManager;
+        [SerializeField] private GameFlowController gameFlow;
+        [SerializeField] private GameAudio gameAudio;
 
         [Header("Scene UI")]
         [SerializeField] private TMP_Text playerHealthText;
@@ -34,6 +36,7 @@ namespace Grimatch
         [SerializeField] private Button restartButton;
         [SerializeField] private TMP_Text restartButtonLabel;
         [SerializeField] private CombatFeedback combatFeedback;
+        [SerializeField] private PlayerPresentation playerPresentation;
 
         [Header("Player Tuning")]
         [Min(1)] [SerializeField] private int playerMaxHealth = 100;
@@ -51,10 +54,19 @@ namespace Grimatch
         private ComboState combo;
         private TileButton[,] tileViews;
         private TileButton selectedTile;
+        private CombatEncounterPlan currentEncounterPlan;
         private bool inputEnabled;
 
         private bool InCombat => expeditionManager.State != null && expeditionManager.State.Phase == ExpeditionPhase.InCombat;
         private bool BattleIsOver => combat != null && (combat.PlayerIsDead || enemyManager.IsDead);
+        private RunBuildManager BuildManager => expeditionManager.BuildManager;
+
+        public bool HasLiveExpedition => expeditionManager.State != null && expeditionManager.State.Phase != ExpeditionPhase.Ended;
+        public bool CanPause =>
+            HasLiveExpedition &&
+            !resultOverlay.activeSelf &&
+            !BuildManager.RelicChoiceActive &&
+            (inputEnabled || expeditionManager.State.Phase == ExpeditionPhase.ChoosingRoute || expeditionManager.State.Phase == ExpeditionPhase.RoomEvent);
 
         private readonly struct CreatedSpecial
         {
@@ -76,12 +88,13 @@ namespace Grimatch
                 return;
             }
 
-            restartButton.onClick.RemoveListener(StartNewExpedition);
-            restartButton.onClick.AddListener(StartNewExpedition);
             expeditionManager.CombatEncounterRequested += HandleCombatEncounterRequested;
+            expeditionManager.ExpeditionFailureRequested += HandleExpeditionFailureRequested;
             expeditionManager.ExpeditionEnded += HandleExpeditionEnded;
             expeditionManager.MessageRaised += HandleExpeditionMessage;
-            StartNewExpedition();
+            expeditionManager.PlayerDamaged += HandleEnvironmentalDamage;
+            expeditionManager.LootCollected += HandleLootCollected;
+            gameFlow.Initialize();
         }
 
         private void Update()
@@ -100,16 +113,14 @@ namespace Grimatch
 
         private void OnDestroy()
         {
-            if (restartButton != null)
-            {
-                restartButton.onClick.RemoveListener(StartNewExpedition);
-            }
-
             if (expeditionManager != null)
             {
                 expeditionManager.CombatEncounterRequested -= HandleCombatEncounterRequested;
+                expeditionManager.ExpeditionFailureRequested -= HandleExpeditionFailureRequested;
                 expeditionManager.ExpeditionEnded -= HandleExpeditionEnded;
                 expeditionManager.MessageRaised -= HandleExpeditionMessage;
+                expeditionManager.PlayerDamaged -= HandleEnvironmentalDamage;
+                expeditionManager.LootCollected -= HandleLootCollected;
             }
         }
 
@@ -149,6 +160,8 @@ namespace Grimatch
                 phaseTwoSettings,
                 enemyManager,
                 expeditionManager,
+                gameFlow,
+                gameAudio,
                 playerHealthText,
                 playerHealthFill,
                 armorText,
@@ -160,7 +173,8 @@ namespace Grimatch
                 resultDetails,
                 restartButton,
                 restartButtonLabel,
-                combatFeedback
+                combatFeedback,
+                playerPresentation
             };
 
             for (int index = 0; index < requiredReferences.Length; index++)
@@ -172,9 +186,9 @@ namespace Grimatch
                 }
             }
 
-            if (!combatFeedback.IsConfigured)
+            if (!combatFeedback.IsConfigured || !playerPresentation.IsConfigured || !gameFlow.IsConfigured || !gameAudio.IsConfigured)
             {
-                Debug.LogError("CombatFeedback is missing one or more authored UI references.", combatFeedback);
+                Debug.LogError("Phase 8 presentation or audio references are incomplete.", this);
                 return false;
             }
 
@@ -232,7 +246,7 @@ namespace Grimatch
             return true;
         }
 
-        private void StartNewExpedition()
+        public void BeginNewExpedition()
         {
             StopAllCoroutines();
             expeditionManager.SetResolutionPaused(false);
@@ -245,6 +259,8 @@ namespace Grimatch
             resultOverlay.SetActive(false);
             restartButtonLabel.text = "NEW EXPEDITION";
             combatFeedback.ResetFeedback();
+            playerPresentation.ResetPresentation();
+            enemyManager.ResetEncounterPresentation();
             ClearBoardViews();
             SetBoardInteractivity(false);
 
@@ -259,9 +275,66 @@ namespace Grimatch
             UpdateHud();
         }
 
+        public void SetPauseState(bool paused)
+        {
+            if (expeditionManager.State == null || expeditionManager.State.Phase == ExpeditionPhase.Ended)
+            {
+                return;
+            }
+
+            expeditionManager.SetResolutionPaused(paused);
+            if (paused)
+            {
+                inputEnabled = false;
+                ClearSelection();
+                SetBoardInteractivity(false);
+            }
+            else if (InCombat && !BattleIsOver)
+            {
+                inputEnabled = true;
+                SetBoardInteractivity(true);
+            }
+        }
+
+        public void HideResultOverlay()
+        {
+            resultOverlay.SetActive(false);
+        }
+
+        public void ApplyPresentationPreferences()
+        {
+            RefreshBoard();
+            if (tileViews == null)
+            {
+                return;
+            }
+
+            for (int y = 0; y < BoardHeight; y++)
+            {
+                for (int x = 0; x < BoardWidth; x++)
+                {
+                    tileViews[x, y].SetSelected(false);
+                }
+            }
+        }
+
         private void HandleCombatEncounterRequested(CombatEncounterPlan plan)
         {
             StartCombatEncounter(plan);
+        }
+
+        private void HandleExpeditionFailureRequested(ExpeditionEndReason reason)
+        {
+            StopAllCoroutines();
+            inputEnabled = false;
+            SetBoardInteractivity(false);
+            StartCoroutine(CompleteBossFailure(reason));
+        }
+
+        private IEnumerator CompleteBossFailure(ExpeditionEndReason reason)
+        {
+            yield return enemyManager.BossPresentation.PlayDefeat(enemyManager.CurrentDefinition);
+            expeditionManager.CompleteFailure(reason);
         }
 
         private void HandleExpeditionEnded(ExpeditionResult result)
@@ -270,7 +343,28 @@ namespace Grimatch
             expeditionManager.SetResolutionPaused(false);
             inputEnabled = false;
             SetBoardInteractivity(false);
-            ShowExpeditionResult(result);
+            enemyManager.BossPresentation.ResetPresentation();
+            int relicCount = BuildManager.ActiveRun != null ? BuildManager.ActiveRun.RelicCount : 0;
+            int relicsDiscovered = BuildManager.CurrentRunNewDiscoveries;
+            ShowExpeditionResult(result, relicCount, relicsDiscovered);
+            BuildManager.EndRun();
+            gameFlow.NotifyExpeditionEnded();
+        }
+
+        private void HandleEnvironmentalDamage(int damage)
+        {
+            playerPresentation.PlayHit();
+            gameAudio.PlayEnemyAttack();
+            combatFeedback.ShowIncomingDamage(
+                new EnemyAttackResult(damage, 0, false, string.Empty),
+                EnemyAttackKind.Special,
+                phaseTwoSettings.NotificationDuration);
+            UpdateHud();
+        }
+
+        private void HandleLootCollected()
+        {
+            gameAudio.PlayLoot();
         }
 
         private void HandleExpeditionMessage(string message)
@@ -282,7 +376,8 @@ namespace Grimatch
         private void StartCombatEncounter(CombatEncounterPlan plan)
         {
             StopAllCoroutines();
-            expeditionManager.SetResolutionPaused(false);
+            currentEncounterPlan = plan;
+            expeditionManager.SetResolutionPaused(plan.IsBoss);
             int seed = Environment.TickCount ^ GetInstanceID() ^ plan.Floor;
             board = new BoardModel(BoardWidth, BoardHeight, seed);
             board.GeneratePlayableBoard();
@@ -290,15 +385,28 @@ namespace Grimatch
             combat.PrepareForEncounter();
             combo = new ComboState();
             combo.Reset();
-            enemyManager.BeginEncounter(plan.EnemyIndex, plan.DifficultyTier, 0);
+            enemyManager.BeginEncounter(plan.EnemyIndex, plan.DifficultyTier, 0, plan.IsBoss);
             selectedTile = null;
             resultOverlay.SetActive(false);
             combatFeedback.ResetFeedback();
             AddLog($"Floor {plan.Floor}: {enemyManager.CurrentDefinition.DisplayName} blocks the path.");
-            AddLog(enemyManager.CurrentDefinition.StrategyHint);
-            inputEnabled = true;
+            AddLog(plan.IsBoss ? enemyManager.CurrentEnemy.ActivePhase.StrategyHint : enemyManager.CurrentDefinition.StrategyHint);
+            inputEnabled = !plan.IsBoss;
             RefreshBoard();
             UpdateHud();
+            SetBoardInteractivity(!plan.IsBoss);
+            if (plan.IsBoss)
+            {
+                gameAudio.PlayBossEncounter();
+                StartCoroutine(PlayBossIntroduction());
+            }
+        }
+
+        private IEnumerator PlayBossIntroduction()
+        {
+            yield return enemyManager.BossPresentation.PlayIntroduction(enemyManager.CurrentEnemy);
+            expeditionManager.SetResolutionPaused(false);
+            inputEnabled = true;
             SetBoardInteractivity(true);
         }
 
@@ -356,6 +464,7 @@ namespace Grimatch
             expeditionManager.SetResolutionPaused(true);
             inputEnabled = false;
             SetBoardInteractivity(false);
+            gameAudio.PlaySwap();
 
             yield return tileViews[first.X, first.Y].AnimateSwapWith(tileViews[second.X, second.Y], swapPause);
             board.Swap(first, second);
@@ -368,6 +477,7 @@ namespace Grimatch
                 board.Swap(first, second);
                 RefreshBoard();
                 combo.RegisterInvalidSwap(phaseTwoSettings);
+                gameAudio.PlayInvalidSwap();
                 AddLog("Invalid swap. Combo meter falls; enemy intent does not advance.");
                 UpdateHud();
                 expeditionManager.SetResolutionPaused(false);
@@ -390,6 +500,7 @@ namespace Grimatch
                 {
                     AddLog($"Cascade x{cascadeStep}!");
                     combatFeedback.ShowCascade(cascadeStep, phaseTwoSettings.NotificationDuration);
+                    gameAudio.PlayCascade();
                 }
 
                 ComboBonusTier bonus = phaseTwoSettings.GetComboBonus(combo.Meter);
@@ -464,6 +575,13 @@ namespace Grimatch
 
             expeditionManager.AwardComboTime(moveMatchGroupCount);
             enemyManager.RefreshPresentation(board.CountCursedTiles());
+
+            if (enemyManager.HasPendingBossTransition)
+            {
+                yield return ResolveBossPhaseTransition();
+                yield break;
+            }
+
             if (!enemyManager.IsDead)
             {
                 yield return new WaitForSeconds(0.2f);
@@ -471,19 +589,50 @@ namespace Grimatch
             }
 
             UpdateHud();
-            expeditionManager.SetResolutionPaused(false);
             if (combat.PlayerIsDead)
             {
+                if (currentEncounterPlan.IsBoss)
+                {
+                    yield return enemyManager.BossPresentation.PlayDefeat(enemyManager.CurrentDefinition);
+                }
+
+                expeditionManager.SetResolutionPaused(false);
                 expeditionManager.FailPlayerDeath();
                 yield break;
             }
 
             if (enemyManager.IsDead)
             {
+                if (currentEncounterPlan.IsBoss)
+                {
+                    gameAudio.PlayVictory();
+                    yield return enemyManager.BossPresentation.PlayVictory(enemyManager.CurrentDefinition);
+                }
+
                 CompleteCombatRoom();
                 yield break;
             }
 
+            expeditionManager.SetResolutionPaused(false);
+            inputEnabled = true;
+            SetBoardInteractivity(true);
+        }
+
+        private IEnumerator ResolveBossPhaseTransition()
+        {
+            BossPhaseDefinition nextPhase = enemyManager.PendingBossPhase;
+            if (nextPhase == null)
+            {
+                yield break;
+            }
+
+            AddLog(nextPhase.TransitionMessage);
+            gameAudio.PlayBossPhase();
+            yield return enemyManager.BossPresentation.PlayPhaseTransition(nextPhase);
+            enemyManager.CommitBossPhaseTransition();
+            AddLog(enemyManager.CurrentEnemy.ActivePhase.StrategyHint);
+            UpdateHud();
+            expeditionManager.SetResolutionPaused(false);
             inputEnabled = true;
             SetBoardInteractivity(true);
         }
@@ -492,6 +641,11 @@ namespace Grimatch
         {
             int activeCurses = board.CountCursedTiles();
             EnemyTurnResult turn = enemyManager.AdvanceAfterPlayerMove(activeCurses);
+            if (turn.Executed)
+            {
+                gameAudio.PlayEnemyAttack();
+            }
+
             if (turn.HasOutcome && (turn.Interrupted || turn.CurseCount > 0 || turn.Damage <= 0))
             {
                 AddLog(turn.Message);
@@ -515,6 +669,16 @@ namespace Grimatch
                     turn,
                     enemyManager.CurrentDefinition.DisplayName);
                 AddLog(attackResult.Message);
+                if (attackResult.AbsorbedDamage > 0)
+                {
+                    gameAudio.PlayBlock();
+                }
+
+                if (attackResult.HealthDamage > 0)
+                {
+                    playerPresentation.PlayHit();
+                }
+
                 combatFeedback.ShowIncomingDamage(
                     attackResult,
                     turn.Attack.AttackKind,
@@ -530,6 +694,11 @@ namespace Grimatch
             inputEnabled = false;
             SetBoardInteractivity(false);
             int reward = enemyManager.ClaimGoldReward();
+            if (reward > 0)
+            {
+                gameAudio.PlayLoot();
+            }
+
             expeditionManager.CompleteCombatEncounter(reward);
             UpdateHud();
         }
@@ -547,11 +716,17 @@ namespace Grimatch
             for (int groupIndex = 0; groupIndex < matches.Count; groupIndex++)
             {
                 MatchGroup match = matches[groupIndex];
-                if (!phaseTwoSettings.TryGetSpecialForMatch(
-                        match.Category,
-                        match.Size,
-                        isCascade,
-                        out SpecialTileType specialType))
+                bool hasSpecial = phaseTwoSettings.TryGetSpecialForMatch(
+                    match.Category,
+                    match.Size,
+                    isCascade,
+                    out SpecialTileType specialType);
+                if (!hasSpecial && match.Category == TileCategory.Magic)
+                {
+                    hasSpecial = BuildManager.TryCreateArcaneSpecial(out specialType);
+                }
+
+                if (!hasSpecial)
                 {
                     continue;
                 }
@@ -591,6 +766,7 @@ namespace Grimatch
                     match.Category,
                     combo.Meter,
                     cascadeStep);
+                valueMultiplier *= BuildManager.GetMatchMultiplier(match.Category);
                 bool canCrit = match.Category == TileCategory.Sword || match.Category == TileCategory.Magic;
                 bool critical = canCrit && UnityEngine.Random.value < bonus.CriticalChance;
                 MatchEffectResult result = combat.ApplyMatch(
@@ -606,6 +782,14 @@ namespace Grimatch
                     expeditionManager.RecordGoldEarned(result.AppliedValue);
                 }
 
+                string relicEffectMessage = BuildManager.ApplyMatchRelicEffects(match.Category, combat, enemyManager);
+                if (!string.IsNullOrWhiteSpace(relicEffectMessage))
+                {
+                    AddLog(relicEffectMessage);
+                }
+
+                gameAudio.PlayMatch(match.Category);
+                playerPresentation.PlayMatch(match.Category);
                 AddLog(result.Message);
                 combatFeedback.ShowMatchEffect(result, phaseTwoSettings.NotificationDuration);
                 if (match.Size >= 5 || critical)
@@ -707,7 +891,7 @@ namespace Grimatch
             }
         }
 
-        private void ShowExpeditionResult(ExpeditionResult result)
+        private void ShowExpeditionResult(ExpeditionResult result, int relicCount, int relicsDiscovered)
         {
             resultOverlay.SetActive(true);
             restartButtonLabel.text = "NEW EXPEDITION";
@@ -716,10 +900,13 @@ namespace Grimatch
                 ? GoldColor
                 : new Color(0.86f, 0.22f, 0.25f, 1f);
             resultDetails.text =
-                $"Floors reached: {result.FloorsReached}\n" +
-                $"Rooms completed: {result.RoomsCompleted}  •  Enemies defeated: {result.EnemiesDefeated}\n" +
+                $"Floors completed: {result.RoomsCompleted}  •  Floors reached: {result.FloorsReached}\n" +
+                $"Enemies: {result.EnemiesDefeated}  •  Bosses: {result.BossesDefeated}\n" +
                 $"Gold collected: {result.GoldCollected}  •  Remaining: {result.GoldRemaining}\n" +
-                $"Lantern: {result.LanternEnergy}  •  Time remaining: {result.TimeRemaining:0}s";
+                $"Permanent resources: 0  •  Relics discovered: {relicsDiscovered}\n" +
+                $"Boss reward: {(string.IsNullOrWhiteSpace(result.BossRewardName) ? "None" : result.BossRewardName)}\n" +
+                $"Relics carried: {relicCount}  •  Lantern: {result.LanternEnergy}\n" +
+                $"Time remaining: {result.TimeRemaining:0}s";
             UpdateHud();
         }
 

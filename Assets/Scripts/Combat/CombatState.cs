@@ -35,20 +35,27 @@ namespace Grimatch
 
     public readonly struct EnemyAttackResult
     {
-        public EnemyAttackResult(int healthDamage, int absorbedDamage, string message)
+        public EnemyAttackResult(int healthDamage, int absorbedDamage, bool fatalPrevented, string message)
         {
             HealthDamage = healthDamage;
             AbsorbedDamage = absorbedDamage;
+            FatalPrevented = fatalPrevented;
             Message = message;
         }
 
         public int HealthDamage { get; }
         public int AbsorbedDamage { get; }
+        public bool FatalPrevented { get; }
         public string Message { get; }
     }
 
     public sealed class CombatState
     {
+        private float healingMultiplier = 1f;
+        private float incomingDamageMultiplier = 1f;
+        private int encounterStartingArmor;
+        private Func<bool> fatalAttackPreventer;
+
         public CombatState(
             int playerMaxHealth,
             int lanternMaxEnergy,
@@ -131,9 +138,7 @@ namespace Grimatch
                         GetAttackName("Magic attack", "Empowered magic", "Arcane burst", "Arcane storm", matchSize, critical),
                         enemyDamageHandler);
                 case TileCategory.Food:
-                    int healthBeforeHealing = PlayerHealth;
-                    PlayerHealth = Mathf.Min(PlayerMaxHealth, PlayerHealth + value);
-                    int restoredHealth = PlayerHealth - healthBeforeHealing;
+                    int restoredHealth = Heal(value);
                     return new MatchEffectResult(
                         definition.Category,
                         MatchEffectTarget.Player,
@@ -157,22 +162,32 @@ namespace Grimatch
         {
             if (!turn.Executed || turn.Attack == null || turn.Damage <= 0 || PlayerIsDead)
             {
-                return new EnemyAttackResult(0, 0, turn.Message);
+                return new EnemyAttackResult(0, 0, false, turn.Message);
             }
 
-            int blockableDamage = Mathf.RoundToInt(turn.Damage * (1f - turn.Attack.ArmorPenetration));
+            int incomingDamage = Mathf.Max(0, Mathf.RoundToInt(turn.Damage * incomingDamageMultiplier));
+            int blockableDamage = Mathf.RoundToInt(incomingDamage * (1f - turn.Attack.ArmorPenetration));
             int absorbedDamage = Mathf.Min(PlayerArmor, Mathf.Max(0, blockableDamage));
             PlayerArmor -= absorbedDamage;
-            int healthDamage = Mathf.Max(0, turn.Damage - absorbedDamage);
+            int healthDamage = Mathf.Max(0, incomingDamage - absorbedDamage);
+            int healthBefore = PlayerHealth;
             PlayerHealth = Mathf.Max(0, PlayerHealth - healthDamage);
+            bool fatalPrevented = PlayerHealth <= 0 && fatalAttackPreventer != null && fatalAttackPreventer();
+            if (fatalPrevented)
+            {
+                PlayerHealth = 1;
+                healthDamage = Mathf.Max(0, healthBefore - PlayerHealth);
+            }
 
             string attackName = turn.Attack.AttackName;
+            string saveText = fatalPrevented ? " Last Spark prevents the fatal blow." : string.Empty;
             if (absorbedDamage > 0 && healthDamage > 0)
             {
                 return new EnemyAttackResult(
                     healthDamage,
                     absorbedDamage,
-                    $"{enemyName}'s {attackName}: armor blocks {absorbedDamage}, you take {healthDamage} damage.");
+                    fatalPrevented,
+                    $"{enemyName}'s {attackName}: armor blocks {absorbedDamage}, you take {healthDamage} damage.{saveText}");
             }
 
             if (absorbedDamage > 0)
@@ -180,13 +195,15 @@ namespace Grimatch
                 return new EnemyAttackResult(
                     0,
                     absorbedDamage,
+                    false,
                     $"{enemyName}'s {attackName}: armor blocks all {absorbedDamage} damage.");
             }
 
             return new EnemyAttackResult(
                 healthDamage,
                 0,
-                $"{enemyName}'s {attackName} deals {healthDamage} damage.");
+                fatalPrevented,
+                $"{enemyName}'s {attackName} deals {healthDamage} damage.{saveText}");
         }
 
         public int RestoreLanternEnergy(int amount)
@@ -205,15 +222,17 @@ namespace Grimatch
 
         public int Heal(int amount)
         {
+            int modifiedAmount = Mathf.Max(0, Mathf.RoundToInt(amount * healingMultiplier));
             int healthBefore = PlayerHealth;
-            PlayerHealth = Mathf.Min(PlayerMaxHealth, PlayerHealth + Mathf.Max(0, amount));
+            PlayerHealth = Mathf.Min(PlayerMaxHealth, PlayerHealth + modifiedAmount);
             return PlayerHealth - healthBefore;
         }
 
         public int ApplyDirectDamage(int amount)
         {
+            int modifiedAmount = Mathf.Max(0, Mathf.RoundToInt(amount * incomingDamageMultiplier));
             int healthBefore = PlayerHealth;
-            PlayerHealth = Mathf.Max(0, PlayerHealth - Mathf.Max(0, amount));
+            PlayerHealth = Mathf.Max(0, PlayerHealth - modifiedAmount);
             return healthBefore - PlayerHealth;
         }
 
@@ -229,9 +248,21 @@ namespace Grimatch
             return true;
         }
 
+        public void ConfigureBuild(
+            float configuredHealingMultiplier,
+            float configuredIncomingDamageMultiplier,
+            int startingArmor,
+            Func<bool> fatalPreventer)
+        {
+            healingMultiplier = Mathf.Max(0f, configuredHealingMultiplier);
+            incomingDamageMultiplier = Mathf.Max(0f, configuredIncomingDamageMultiplier);
+            encounterStartingArmor = Mathf.Max(0, startingArmor);
+            fatalAttackPreventer = fatalPreventer;
+        }
+
         public void PrepareForEncounter()
         {
-            PlayerArmor = 0;
+            PlayerArmor = encounterStartingArmor;
         }
 
         public void AddGold(int amount)
