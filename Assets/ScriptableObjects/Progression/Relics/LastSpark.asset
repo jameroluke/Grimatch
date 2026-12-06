@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Last Spark
   description: Prevents the first fatal enemy attack during an expedition.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: -1789968555666885800, guid: a468a8b717ec9e74f8f04f0082b16ace, type: 2}
+  icon: {fileID: 21300000, guid: 6a5fa4fadaf663444b9206568059141f, type: 3}
   rarity: 2
   accentColor: {r: 0.75, g: 0.45, b: 1, a: 1}
   effectType: 5

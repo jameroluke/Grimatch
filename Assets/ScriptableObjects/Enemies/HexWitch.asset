@@ -17,8 +17,8 @@ MonoBehaviour:
   archetype: Cursed Spellcaster
   description: A magical enemy that curses the board and can be interrupted.
   strategyHint: "INTERRUPT: MAGIC 4+  \u2022  CLEAR CURSES"
-  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
-  portraitTint: {r: 0.9, g: 0.48, b: 1, a: 1}
+  portrait: {fileID: 21300000, guid: 2a4b22880559f2e45b23b090c4995afd, type: 3}
+  portraitTint: {r: 1, g: 1, b: 1, a: 1}
   idleAnimation: {fileID: 0}
   telegraphAnimation: {fileID: 0}
   attackAnimation: {fileID: 0}
@@ -66,6 +66,11 @@ MonoBehaviour:
     interruptible: 1
     interruptCategory: 2
     interruptMatchSize: 4
+  isBoss: 0
+  bossIntroduction:
+  bossVictoryMessage:
+  bossDefeatMessage:
+  bossPhases: []
   healthGrowthPerTier: 0.15
   damageGrowthPerTier: 0.1
   cooldownReductionEveryTiers: 3

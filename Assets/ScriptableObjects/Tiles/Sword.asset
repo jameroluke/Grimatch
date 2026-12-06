@@ -16,7 +16,7 @@ MonoBehaviour:
   category: 0
   displayName: Sword
   shortLabel: SWORD
-  sprite: {fileID: 6934588067623865597, guid: c3b1074caa144c749bed72dfb6fffc19, type: 2}
+  sprite: {fileID: 21300000, guid: 4aab8ab77d77ca2418f3822fabafb149, type: 3}
   displayColor: {r: 0.62, g: 0.16, b: 0.19, a: 1}
   matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
   matchEffect: Deals physical damage to the enemy.

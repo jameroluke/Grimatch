@@ -17,8 +17,8 @@ MonoBehaviour:
   archetype: Armored Undead
   description: An armored skeleton that resists swords and shatters under magic.
   strategyHint: "WEAK: MAGIC \xD71.5  \u2022  RESISTS SWORD"
-  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
-  portraitTint: {r: 0.68, g: 0.78, b: 0.9, a: 1}
+  portrait: {fileID: 21300000, guid: 4b0910837fe1b444d8b8d3958db5d854, type: 3}
+  portraitTint: {r: 1, g: 1, b: 1, a: 1}
   idleAnimation: {fileID: 0}
   telegraphAnimation: {fileID: 0}
   attackAnimation: {fileID: 0}
@@ -42,6 +42,11 @@ MonoBehaviour:
     interruptible: 0
     interruptCategory: 2
     interruptMatchSize: 4
+  isBoss: 0
+  bossIntroduction:
+  bossVictoryMessage:
+  bossDefeatMessage:
+  bossPhases: []
   healthGrowthPerTier: 0.15
   damageGrowthPerTier: 0.1
   cooldownReductionEveryTiers: 3

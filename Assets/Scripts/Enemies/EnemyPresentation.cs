@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -11,6 +10,16 @@ namespace Grimatch
     /// </summary>
     public sealed class EnemyPresentation : MonoBehaviour
     {
+        private enum PortraitAction
+        {
+            Idle,
+            Telegraph,
+            Attack,
+            Hit,
+            Interrupt,
+            Death
+        }
+
         [Header("Identity")]
         [SerializeField] private Image portraitImage;
         [SerializeField] private TMP_Text enemyTypeText;
@@ -34,16 +43,20 @@ namespace Grimatch
 
         private EnemyDefinition currentDefinition;
         private EnemyAttackDefinition lastTelegraphedAttack;
-        private RectTransform portraitRect;
+        private int lastMovesRemaining;
+        private PortraitVisual visual;
+        private EnemyPortraitMotion motion;
         private Animation portraitAnimation;
-        private Vector2 authoredPortraitPosition;
-        private Vector3 authoredPortraitScale;
-        private Color authoredPortraitColor;
-        private Coroutine actionRoutine;
-        private Coroutine telegraphRoutine;
+        private PortraitPose currentPose;
+        private PortraitPose actionStart;
+        private PortraitAction portraitAction;
+        private Color actionAccent;
+        private float actionDuration;
+        private float actionProgress;
+        private bool playingClip;
+        private bool telegraphQueued;
         private Action previousHandler;
         private Action nextHandler;
-        private bool defeated;
 
         public bool IsConfigured =>
             portraitImage != null &&
@@ -69,23 +82,47 @@ namespace Grimatch
 
         private void Update()
         {
-            if (portraitRect == null ||
-                currentDefinition == null ||
-                defeated ||
-                actionRoutine != null ||
-                (portraitAnimation != null && portraitAnimation.isPlaying))
+            if (visual == null || currentDefinition == null)
             {
                 return;
             }
 
-            if (PresentationPreferences.ReducedMotion)
+            if (playingClip)
             {
-                portraitRect.localScale = authoredPortraitScale;
+                if (PresentationPreferences.ReducedMotion)
+                {
+                    StopClip();
+                }
+                else if (portraitAnimation.isPlaying)
+                {
+                    return;
+                }
+                else
+                {
+                    StopClip();
+                    FinishAction();
+                }
+            }
+
+            PortraitPose idle = motion.Idle(Time.time);
+            if (portraitAction == PortraitAction.Idle)
+            {
+                if (!TryPlayClip(currentDefinition.IdleAnimation, WrapMode.Loop))
+                {
+                    currentPose = idle;
+                    visual.Apply(currentPose, visual.BaseColor);
+                }
+
                 return;
             }
 
-            float idlePulse = 1f + Mathf.Sin(Time.time * 2.2f) * 0.015f;
-            portraitRect.localScale = authoredPortraitScale * idlePulse;
+            float duration = Mathf.Max(0.08f, PresentationPreferences.MotionDuration(actionDuration));
+            actionProgress = Mathf.Clamp01(actionProgress + Time.deltaTime / duration);
+            RenderAction(idle);
+            if (actionProgress >= 1f)
+            {
+                FinishAction();
+            }
         }
 
         public void SetNavigationHandlers(Action onPrevious, Action onNext)
@@ -123,9 +160,8 @@ namespace Grimatch
             CachePortraitState();
             ResetPresentation();
             currentDefinition = state.Definition;
-            portraitImage.sprite = currentDefinition.Portrait;
-            portraitImage.color = currentDefinition.PortraitTint;
-            authoredPortraitColor = currentDefinition.PortraitTint;
+            motion = EnemyPortraitMotion.ForEnemy(currentDefinition.EnemyId);
+            visual.Bind(currentDefinition.Portrait, currentDefinition.PortraitTint);
             enemyTypeText.text = currentDefinition.Archetype.ToUpperInvariant();
             enemyNameText.text = currentDefinition.DisplayName.ToUpperInvariant();
             weaknessText.text = state.IsBoss ? state.ActivePhase.StrategyHint : currentDefinition.StrategyHint;
@@ -156,24 +192,22 @@ namespace Grimatch
         public void ShowIntent(EnemyIntent intent)
         {
             EnemyAttackDefinition attack = intent.Attack;
-            if (!ReferenceEquals(lastTelegraphedAttack, attack))
+            if (currentDefinition != null &&
+                (!ReferenceEquals(lastTelegraphedAttack, attack) ||
+                 (intent.MovesRemaining == 1 && lastMovesRemaining != 1)))
             {
-                lastTelegraphedAttack = attack;
-                if (portraitAnimation != null && portraitAnimation.isPlaying)
+                if (portraitAction == PortraitAction.Idle || portraitAction == PortraitAction.Telegraph)
                 {
-                    if (telegraphRoutine != null)
-                    {
-                        StopCoroutine(telegraphRoutine);
-                    }
-
-                    telegraphRoutine = StartCoroutine(PlayTelegraphAfterCurrentAnimation(attack));
+                    PlayTelegraph(attack);
                 }
-                else
+                else if (portraitAction != PortraitAction.Death)
                 {
-                    TryPlayClip(currentDefinition != null ? currentDefinition.TelegraphAnimation : null);
+                    telegraphQueued = true;
                 }
             }
 
+            lastTelegraphedAttack = attack;
+            lastMovesRemaining = intent.MovesRemaining;
             Color telegraphColor = GetTelegraphColor(attack.AttackKind);
             telegraphPanel.color = new Color(telegraphColor.r, telegraphColor.g, telegraphColor.b, 0.9f);
             telegraphIcon.text = GetTelegraphIcon(attack.AttackKind);
@@ -206,52 +240,57 @@ namespace Grimatch
 
         public void PlayHit()
         {
-            if (!TryPlayClip(currentDefinition != null ? currentDefinition.HitAnimation : null))
+            if (currentDefinition != null && portraitAction != PortraitAction.Death)
             {
-                StartAction(AnimateHit());
+                StartAction(PortraitAction.Hit, currentDefinition.HitAnimation,
+                    new Color(1f, 0.58f, 0.49f), 0.22f + motion.AttackDuration * 0.1f);
             }
         }
 
         public void PlayAttack()
         {
-            if (!TryPlayClip(currentDefinition != null ? currentDefinition.AttackAnimation : null))
+            if (currentDefinition != null && portraitAction != PortraitAction.Death)
             {
-                StartAction(AnimateAttack());
+                Color attackAccent = lastTelegraphedAttack != null
+                    ? GetTelegraphColor(lastTelegraphedAttack.AttackKind)
+                    : Color.white;
+                lastMovesRemaining = 0;
+                StartAction(PortraitAction.Attack, currentDefinition.AttackAnimation, attackAccent, motion.AttackDuration);
             }
         }
 
         public void PlayInterrupt()
         {
-            if (!TryPlayClip(currentDefinition != null ? currentDefinition.InterruptAnimation : null))
+            if (currentDefinition != null && portraitAction != PortraitAction.Death)
             {
-                StartAction(AnimateInterrupt());
+                lastMovesRemaining = 0;
+                StartAction(PortraitAction.Interrupt, currentDefinition.InterruptAnimation,
+                    new Color(0.43f, 0.88f, 1f), 0.40f + motion.AttackDuration * 0.1f);
             }
         }
 
         public void PlayDeath()
         {
-            defeated = true;
-            lastTelegraphedAttack = null;
-            if (telegraphRoutine != null)
+            if (currentDefinition == null || portraitAction == PortraitAction.Death)
             {
-                StopCoroutine(telegraphRoutine);
-                telegraphRoutine = null;
+                return;
             }
 
-            if (!TryPlayClip(currentDefinition != null ? currentDefinition.DeathAnimation : null))
-            {
-                StartAction(AnimateDeath());
-            }
+            telegraphQueued = false;
+            StartAction(PortraitAction.Death, currentDefinition.DeathAnimation,
+                new Color(0.25f, 0.18f, 0.32f), 0.35f + motion.AttackDuration * 0.27f);
         }
 
         public void ResetPresentation()
         {
-            StopAllCoroutines();
-            actionRoutine = null;
-            telegraphRoutine = null;
+            StopClip();
+            portraitAction = PortraitAction.Idle;
+            actionProgress = 0f;
+            currentPose = default;
+            telegraphQueued = false;
             lastTelegraphedAttack = null;
-            defeated = false;
-            RestorePortraitState();
+            lastMovesRemaining = 0;
+            visual?.Restore();
         }
 
         private void HandlePrevious()
@@ -266,149 +305,111 @@ namespace Grimatch
 
         private void CachePortraitState()
         {
-            if (portraitImage == null || portraitRect != null)
+            if (portraitImage == null || visual != null)
             {
                 return;
             }
 
-            portraitRect = portraitImage.rectTransform;
+            visual = new PortraitVisual(portraitImage);
             portraitAnimation = portraitImage.GetComponent<Animation>();
-            authoredPortraitPosition = portraitRect.anchoredPosition;
-            authoredPortraitScale = portraitRect.localScale;
-            authoredPortraitColor = portraitImage.color;
         }
 
-        private void RestorePortraitState()
+        private void PlayTelegraph(EnemyAttackDefinition attack)
         {
-            if (portraitRect == null || portraitImage == null)
-            {
-                return;
-            }
-
-            portraitRect.anchoredPosition = authoredPortraitPosition;
-            portraitRect.localScale = authoredPortraitScale;
-            portraitRect.localRotation = Quaternion.identity;
-            Color color = currentDefinition != null ? currentDefinition.PortraitTint : authoredPortraitColor;
-            color.a = 1f;
-            portraitImage.color = color;
+            telegraphQueued = false;
+            StartAction(PortraitAction.Telegraph, currentDefinition.TelegraphAnimation,
+                GetTelegraphColor(attack.AttackKind), 0.26f + motion.AttackDuration * 0.35f);
         }
 
-        private bool TryPlayClip(AnimationClip clip)
+        private void StartAction(PortraitAction action, AnimationClip clip, Color accent, float duration)
         {
-            if (PresentationPreferences.ReducedMotion || clip == null || portraitAnimation == null || !clip.legacy)
+            StopClip();
+            portraitAction = action;
+            actionStart = currentPose;
+            actionAccent = accent;
+            actionDuration = duration;
+            actionProgress = 0f;
+            TryPlayClip(clip, WrapMode.Once);
+        }
+
+        private bool TryPlayClip(AnimationClip clip, WrapMode wrapMode)
+        {
+            if (PresentationPreferences.ReducedMotion || clip == null || !clip.legacy || portraitAnimation == null)
             {
                 return false;
             }
 
-            string clipName = clip.name;
-            if (portraitAnimation.GetClip(clipName) == null)
+            if (portraitAnimation.GetClip(clip.name) == null)
             {
-                portraitAnimation.AddClip(clip, clipName);
+                portraitAnimation.AddClip(clip, clip.name);
             }
 
-            portraitAnimation.Play(clipName);
-            return true;
+            portraitAnimation[clip.name].wrapMode = wrapMode;
+            playingClip = portraitAnimation.Play(clip.name);
+            return playingClip;
         }
 
-        private IEnumerator PlayTelegraphAfterCurrentAnimation(EnemyAttackDefinition attack)
+        private void StopClip()
         {
-            while (portraitAnimation != null && portraitAnimation.isPlaying)
+            if (!playingClip)
             {
-                yield return null;
+                return;
             }
 
-            if (!defeated && ReferenceEquals(lastTelegraphedAttack, attack))
-            {
-                TryPlayClip(currentDefinition != null ? currentDefinition.TelegraphAnimation : null);
-            }
-
-            telegraphRoutine = null;
+            playingClip = false;
+            portraitAnimation.Stop();
+            currentPose = default;
+            visual.Restore();
         }
 
-        private void StartAction(IEnumerator routine)
+        private void FinishAction()
         {
-            if (actionRoutine != null)
+            if (portraitAction == PortraitAction.Death)
             {
-                StopCoroutine(actionRoutine);
+                actionProgress = 1f;
+                return;
             }
 
-            RestorePortraitState();
-            actionRoutine = StartCoroutine(routine);
+            portraitAction = PortraitAction.Idle;
+            if (telegraphQueued)
+            {
+                PlayTelegraph(lastTelegraphedAttack);
+            }
         }
 
-        private IEnumerator AnimateHit()
+        private void RenderAction(PortraitPose idle)
         {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.22f));
-            float elapsed = 0f;
-            while (elapsed < duration)
+            float progress = actionProgress;
+            float flash = Mathf.Sin(progress * Mathf.PI);
+            Color color = visual.BaseColor;
+
+            switch (portraitAction)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                portraitRect.anchoredPosition = authoredPortraitPosition + Vector2.right * Mathf.Sin(progress * Mathf.PI * 6f) * 9f;
-                portraitImage.color = Color.Lerp(authoredPortraitColor, Color.white, Mathf.Sin(progress * Mathf.PI) * 0.8f);
-                yield return null;
+                case PortraitAction.Telegraph:
+                    currentPose = motion.Telegraph(actionStart, idle, progress);
+                    color = Color.Lerp(color, actionAccent, flash * 0.38f);
+                    break;
+                case PortraitAction.Attack:
+                    currentPose = motion.Attack(actionStart, idle, progress);
+                    color = Color.Lerp(color, actionAccent, flash * 0.47f);
+                    break;
+                case PortraitAction.Hit:
+                    currentPose = motion.Hit(actionStart, idle, progress);
+                    color = Color.Lerp(color, actionAccent, Mathf.Sin(Mathf.Pow(progress, 0.55f) * Mathf.PI) * 0.76f);
+                    break;
+                case PortraitAction.Interrupt:
+                    currentPose = motion.Interrupt(actionStart, idle, progress);
+                    color = Color.Lerp(color, actionAccent, flash * 0.72f);
+                    break;
+                case PortraitAction.Death:
+                    currentPose = motion.Death(actionStart, progress);
+                    color = Color.Lerp(color, actionAccent, progress * 0.76f);
+                    color.a = visual.BaseColor.a * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.22f, 0.99f, progress)));
+                    break;
             }
 
-            RestorePortraitState();
-            actionRoutine = null;
+            visual.Apply(currentPose, color);
         }
-
-        private IEnumerator AnimateAttack()
-        {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.34f));
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                float lunge = Mathf.Sin(progress * Mathf.PI);
-                portraitRect.anchoredPosition = authoredPortraitPosition + Vector2.right * 24f * lunge;
-                portraitRect.localScale = authoredPortraitScale * (1f + lunge * 0.08f);
-                yield return null;
-            }
-
-            RestorePortraitState();
-            actionRoutine = null;
-        }
-
-        private IEnumerator AnimateInterrupt()
-        {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.38f));
-            float elapsed = 0f;
-            Color interruptColor = new Color(0.35f, 0.88f, 1f, 1f);
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                float pulse = Mathf.Sin(progress * Mathf.PI);
-                portraitRect.localScale = authoredPortraitScale * (1f + pulse * 0.16f);
-                portraitImage.color = Color.Lerp(authoredPortraitColor, interruptColor, pulse);
-                yield return null;
-            }
-
-            RestorePortraitState();
-            actionRoutine = null;
-        }
-
-        private IEnumerator AnimateDeath()
-        {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.55f));
-            float elapsed = 0f;
-            Color startColor = authoredPortraitColor;
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                portraitRect.localScale = Vector3.Lerp(authoredPortraitScale, authoredPortraitScale * 0.75f, progress);
-                portraitRect.localRotation = Quaternion.Euler(0f, 0f, -12f * progress);
-                Color color = Color.Lerp(startColor, new Color(0.12f, 0.12f, 0.16f, 0f), progress);
-                portraitImage.color = color;
-                yield return null;
-            }
-
-            actionRoutine = null;
-        }
-
         private static Color GetTelegraphColor(EnemyAttackKind attackKind)
         {
             switch (attackKind)

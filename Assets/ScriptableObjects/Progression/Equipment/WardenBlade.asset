@@ -17,7 +17,7 @@ MonoBehaviour:
   description: A dependable weapon that increases Sword damage by 15%.
   unlockCondition: Starter equipment.
   category: 0
-  icon: {fileID: 6934588067623865597, guid: c3b1074caa144c749bed72dfb6fffc19, type: 2}
+  icon: {fileID: 21300000, guid: 2d0347093932d2f4092cd38c7c5fcf23, type: 3}
   accentColor: {r: 0.9, g: 0.35, b: 0.3, a: 1}
   unlockedByDefault: 1
   modifiers:

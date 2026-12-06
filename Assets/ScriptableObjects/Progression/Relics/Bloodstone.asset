@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Bloodstone
   description: Sword matches restore 3 health per stack.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: 6934588067623865597, guid: c3b1074caa144c749bed72dfb6fffc19, type: 2}
+  icon: {fileID: 21300000, guid: 511e1205b2ea74e4aaf53f387f5d83d4, type: 3}
   rarity: 0
   accentColor: {r: 0.45, g: 0.9, b: 0.58, a: 1}
   effectType: 0

@@ -16,7 +16,7 @@ MonoBehaviour:
   category: 2
   displayName: Magic
   shortLabel: MAGIC
-  sprite: {fileID: -1789968555666885800, guid: a468a8b717ec9e74f8f04f0082b16ace, type: 2}
+  sprite: {fileID: 21300000, guid: 256fafc13be119b4dbaddce63812ff94, type: 3}
   displayColor: {r: 0.43, g: 0.18, b: 0.62, a: 1}
   matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
   matchEffect: Deals magical damage to the enemy.

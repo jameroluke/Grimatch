@@ -15,9 +15,11 @@ namespace Grimatch
         [SerializeField] private Image lanternFill;
 
         [Header("Notifications")]
+        [SerializeField] private TMP_Text boardTitle;
         [SerializeField] private TMP_Text comboNotificationText;
         [SerializeField] private TMP_Text cascadeNotificationText;
         [SerializeField] private TMP_Text specialNotificationText;
+        [Tooltip("Order the enemy-side slots first and the player-side slots second.")]
         [SerializeField] private TMP_Text[] damageNumberSlots;
         [SerializeField] private Image powerfulAttackFlash;
 
@@ -26,8 +28,10 @@ namespace Grimatch
         private Coroutine specialNotificationRoutine;
         private Coroutine flashRoutine;
         private Coroutine[] damageRoutines;
-        private int nextDamageSlot;
-        private readonly Dictionary<TMP_Text, Vector2> authoredTextPositions = new Dictionary<TMP_Text, Vector2>();
+        private int nextEnemyDamageSlot;
+        private int nextPlayerDamageSlot;
+        private readonly Dictionary<TMP_Text, (Vector2 Position, Vector3 Scale)> authoredTextTransforms =
+            new Dictionary<TMP_Text, (Vector2, Vector3)>();
 
         public bool IsConfigured =>
             comboText != null &&
@@ -44,14 +48,14 @@ namespace Grimatch
         private void Awake()
         {
             damageRoutines = new Coroutine[damageNumberSlots != null ? damageNumberSlots.Length : 0];
-            CacheAuthoredTextPosition(comboNotificationText);
-            CacheAuthoredTextPosition(cascadeNotificationText);
-            CacheAuthoredTextPosition(specialNotificationText);
+            CacheAuthoredTextTransform(comboNotificationText);
+            CacheAuthoredTextTransform(cascadeNotificationText);
+            CacheAuthoredTextTransform(specialNotificationText);
             if (damageNumberSlots != null)
             {
                 for (int index = 0; index < damageNumberSlots.Length; index++)
                 {
-                    CacheAuthoredTextPosition(damageNumberSlots[index]);
+                    CacheAuthoredTextTransform(damageNumberSlots[index]);
                 }
             }
 
@@ -65,11 +69,20 @@ namespace Grimatch
             cascadeNotificationRoutine = null;
             specialNotificationRoutine = null;
             flashRoutine = null;
-            nextDamageSlot = 0;
+            nextEnemyDamageSlot = 0;
+            nextPlayerDamageSlot = 0;
+            if (damageRoutines != null)
+            {
+                System.Array.Clear(damageRoutines, 0, damageRoutines.Length);
+            }
 
             HideText(comboNotificationText);
             HideText(cascadeNotificationText);
             HideText(specialNotificationText);
+            if (boardTitle != null)
+            {
+                boardTitle.enabled = true;
+            }
 
             if (damageNumberSlots != null)
             {
@@ -159,73 +172,78 @@ namespace Grimatch
 
         public void ShowMatchEffect(MatchEffectResult result, float duration)
         {
-            if (result.AppliedValue <= 0 || damageNumberSlots == null || damageNumberSlots.Length == 0)
+            if (result.AppliedValue <= 0)
             {
                 return;
             }
 
-            int slotIndex = nextDamageSlot;
-            nextDamageSlot = (nextDamageSlot + 1) % damageNumberSlots.Length;
-            TMP_Text slot = damageNumberSlots[slotIndex];
-            if (slot == null)
+            bool targetsEnemy = result.Target == MatchEffectTarget.Enemy;
+            string amount = targetsEnemy ? $"-{result.AppliedValue}" : $"+{result.AppliedValue}";
+            string suffix;
+            switch (result.Category)
             {
-                return;
+                case TileCategory.Shield:
+                    suffix = " ARMOR";
+                    break;
+                case TileCategory.Food:
+                    suffix = " HP";
+                    break;
+                case TileCategory.Gold:
+                    suffix = " GOLD";
+                    break;
+                default:
+                    suffix = result.Critical ? " CRIT" : string.Empty;
+                    break;
             }
 
-            if (damageRoutines == null || damageRoutines.Length != damageNumberSlots.Length)
-            {
-                damageRoutines = new Coroutine[damageNumberSlots.Length];
-            }
-
-            if (damageRoutines[slotIndex] != null)
-            {
-                StopCoroutine(damageRoutines[slotIndex]);
-            }
-
-            RestoreAuthoredTextTransform(slot);
-            string prefix = result.Target == MatchEffectTarget.Enemy ? "-" : "+";
-            string suffix = result.Critical ? " CRIT" : string.Empty;
-            damageRoutines[slotIndex] = StartCoroutine(AnimateText(
-                slot,
-                $"{prefix}{result.AppliedValue}{suffix}",
+            ShowDamageText(
+                targetsEnemy,
+                amount + suffix,
                 GetCategoryColor(result.Category),
                 duration,
-                result.Critical ? 1.35f : 1.1f));
+                result.Critical ? 1.36f : 1.16f);
         }
 
         public void ShowIncomingDamage(EnemyAttackResult result, EnemyAttackKind attackKind, float duration)
         {
-            if ((result.HealthDamage <= 0 && result.AbsorbedDamage <= 0) ||
-                damageNumberSlots == null ||
-                damageNumberSlots.Length == 0)
+            if (result.HealthDamage <= 0 && result.AbsorbedDamage <= 0)
             {
                 return;
             }
 
-            int slotIndex = nextDamageSlot;
-            nextDamageSlot = (nextDamageSlot + 1) % damageNumberSlots.Length;
-            TMP_Text slot = damageNumberSlots[slotIndex];
-            if (slot == null)
+            if (result.HealthDamage <= 0)
             {
+                ShowDamageText(false, $"BLOCK {result.AbsorbedDamage}", GetCategoryColor(TileCategory.Shield), duration, 1.14f);
                 return;
             }
 
-            if (damageRoutines == null || damageRoutines.Length != damageNumberSlots.Length)
-            {
-                damageRoutines = new Coroutine[damageNumberSlots.Length];
-            }
-
-            if (damageRoutines[slotIndex] != null)
-            {
-                StopCoroutine(damageRoutines[slotIndex]);
-            }
-
-            RestoreAuthoredTextTransform(slot);
             Color color = attackKind == EnemyAttackKind.Magical
-                ? new Color(0.78f, 0.48f, 1f, 1f)
-                : new Color(1f, 0.3f, 0.28f, 1f);
-            string message = result.HealthDamage > 0 ? $"-{result.HealthDamage}" : "BLOCK";
-            damageRoutines[slotIndex] = StartCoroutine(AnimateText(slot, message, color, duration, 1.25f));
+                ? new Color(0.88f, 0.63f, 1f, 1f)
+                : new Color(1f, 0.43f, 0.39f, 1f);
+            ShowDamageText(false, $"-{result.HealthDamage}", color, duration, 1.25f);
+        }
+
+        private void ShowDamageText(bool targetsEnemy, string message, Color color, float duration, float scale)
+        {
+            if (damageNumberSlots == null || damageNumberSlots.Length == 0)
+            {
+                return;
+            }
+
+            int enemySlotCount = (damageNumberSlots.Length + 1) / 2;
+            int slotIndex;
+            if (targetsEnemy || damageNumberSlots.Length == 1)
+            {
+                slotIndex = nextEnemyDamageSlot;
+                nextEnemyDamageSlot = (nextEnemyDamageSlot + 1) % enemySlotCount;
+            }
+            else
+            {
+                slotIndex = enemySlotCount + nextPlayerDamageSlot;
+                nextPlayerDamageSlot = (nextPlayerDamageSlot + 1) % (damageNumberSlots.Length - enemySlotCount);
+            }
+
+            RestartTextRoutine(ref damageRoutines[slotIndex], damageNumberSlots[slotIndex], message, color, duration, scale, 50f);
         }
 
         public void ShowPowerfulAttack(Color color, float duration)
@@ -249,7 +267,8 @@ namespace Grimatch
             string message,
             Color color,
             float duration,
-            float scale)
+            float scale,
+            float rise = 6f)
         {
             if (label == null)
             {
@@ -261,8 +280,9 @@ namespace Grimatch
                 StopCoroutine(routine);
             }
 
+            CacheAuthoredTextTransform(label);
             RestoreAuthoredTextTransform(label);
-            routine = StartCoroutine(AnimateText(label, message, color, duration, scale));
+            routine = StartCoroutine(AnimateText(label, message, color, duration, scale, rise));
         }
 
         private static Color GetCategoryColor(TileCategory category)
@@ -297,31 +317,22 @@ namespace Grimatch
             label.color = color;
         }
 
-        private void CacheAuthoredTextPosition(TMP_Text label)
+        private void CacheAuthoredTextTransform(TMP_Text label)
         {
-            if (label != null && !authoredTextPositions.ContainsKey(label))
+            if (label != null && !authoredTextTransforms.ContainsKey(label))
             {
-                authoredTextPositions[label] = label.rectTransform.anchoredPosition;
+                RectTransform rect = label.rectTransform;
+                authoredTextTransforms[label] = (rect.anchoredPosition, rect.localScale);
             }
-        }
-
-        private Vector2 GetAuthoredTextPosition(TMP_Text label)
-        {
-            CacheAuthoredTextPosition(label);
-            return label != null && authoredTextPositions.TryGetValue(label, out Vector2 position)
-                ? position
-                : Vector2.zero;
         }
 
         private void RestoreAuthoredTextTransform(TMP_Text label)
         {
-            if (label == null)
+            if (label != null && authoredTextTransforms.TryGetValue(label, out var authored))
             {
-                return;
+                label.rectTransform.anchoredPosition = authored.Position;
+                label.rectTransform.localScale = authored.Scale;
             }
-
-            label.rectTransform.anchoredPosition = GetAuthoredTextPosition(label);
-            label.transform.localScale = Vector3.one;
         }
 
         private static void SetTextAlpha(TMP_Text label, float alpha)
@@ -336,45 +347,55 @@ namespace Grimatch
             string message,
             Color color,
             float duration,
-            float peakScale)
+            float peakScale,
+            float rise)
         {
             label.text = message;
             label.color = color;
-            label.transform.localScale = Vector3.one * 0.8f;
-            RectTransform rectTransform = label.rectTransform;
-            Vector2 startingPosition = GetAuthoredTextPosition(label);
-            rectTransform.anchoredPosition = startingPosition;
-            float elapsed = 0f;
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-
-            while (elapsed < safeDuration)
+            if (label == comboNotificationText && boardTitle != null)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                float scaleProgress = Mathf.Sin(progress * Mathf.PI);
-                label.transform.localScale = Vector3.one * Mathf.Lerp(1f, peakScale, scaleProgress);
-                rectTransform.anchoredPosition = startingPosition + Vector2.up * (24f * progress);
-                SetTextAlpha(label, progress < 0.65f ? 1f : 1f - (progress - 0.65f) / 0.35f);
+                boardTitle.enabled = false;
+            }
+            RectTransform rect = label.rectTransform;
+            var authored = authoredTextTransforms[label];
+            float safeDuration = Mathf.Max(0.05f, duration);
+            bool reducedMotion = PresentationPreferences.ReducedMotion;
+
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
+            {
+                float progress = elapsed / safeDuration;
+                if (!reducedMotion)
+                {
+                    float scale = progress < 0.1f
+                        ? Mathf.Lerp(0.9f, peakScale, progress * 10f)
+                        : Mathf.SmoothStep(peakScale, 1f, Mathf.InverseLerp(0.1f, 0.34f, progress));
+                    float drift = 1f - (1f - progress) * (1f - progress);
+                    rect.localScale = authored.Scale * scale;
+                    rect.anchoredPosition = authored.Position + Vector2.up * (rise * drift);
+                }
+
+                SetTextAlpha(label, 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.62f, 1f, progress)));
                 yield return null;
             }
 
-            rectTransform.anchoredPosition = startingPosition;
-            label.transform.localScale = Vector3.one;
+            RestoreAuthoredTextTransform(label);
             SetTextAlpha(label, 0f);
+            if (label == comboNotificationText && boardTitle != null)
+            {
+                boardTitle.enabled = true;
+            }
         }
 
         private IEnumerator AnimateFlash(Color color, float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-            float elapsed = 0f;
-            color.a = 0f;
-            powerfulAttackFlash.color = color;
+            float safeDuration = Mathf.Max(0.05f, duration);
+            float peak = PresentationPreferences.ReducedMotion ? 0.12f : 0.55f;
+            color = Color.Lerp(color, Color.white, 0.3f);
 
-            while (elapsed < safeDuration)
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                color.a = Mathf.Sin(progress * Mathf.PI) * (PresentationPreferences.ReducedMotion ? 0.12f : 0.35f);
+                float remaining = 1f - elapsed / safeDuration;
+                color.a = peak * remaining * remaining;
                 powerfulAttackFlash.color = color;
                 yield return null;
             }

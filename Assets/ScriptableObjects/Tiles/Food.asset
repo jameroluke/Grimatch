@@ -16,7 +16,7 @@ MonoBehaviour:
   category: 3
   displayName: Food
   shortLabel: FOOD
-  sprite: {fileID: 9208272729325974040, guid: b321a3a37bf960944a0855697b5070db, type: 2}
+  sprite: {fileID: 21300000, guid: 3584a6a4bb72e454f91b8b42a1f304e5, type: 3}
   displayColor: {r: 0.2, g: 0.53, b: 0.29, a: 1}
   matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
   matchEffect: Restores player health.

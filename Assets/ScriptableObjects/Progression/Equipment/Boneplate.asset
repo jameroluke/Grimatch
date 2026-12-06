@@ -17,7 +17,7 @@ MonoBehaviour:
   description: Adds 15 maximum health, 5 starting armor, and slight damage resistance.
   unlockCondition: Starter equipment.
   category: 1
-  icon: {fileID: 8285492327132478450, guid: e8f17c7d59fcf0443b516171aff7d26a, type: 2}
+  icon: {fileID: 21300000, guid: 84e8c20f40a88c64297c266488a3ec14, type: 3}
   accentColor: {r: 0.4, g: 0.72, b: 1, a: 1}
   unlockedByDefault: 1
   modifiers:

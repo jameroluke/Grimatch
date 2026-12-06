@@ -17,8 +17,8 @@ MonoBehaviour:
   archetype: Swift Predator
   description: A fragile predator that attacks with relentless speed.
   strategyHint: "FAST: ATTACKS EVERY MOVE  \u2022  LOW HEALTH"
-  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
-  portraitTint: {r: 0.5, g: 0.9, b: 0.58, a: 1}
+  portrait: {fileID: 21300000, guid: 68c0ac1723668394bb44bb257a839559, type: 3}
+  portraitTint: {r: 1, g: 1, b: 1, a: 1}
   idleAnimation: {fileID: 0}
   telegraphAnimation: {fileID: 0}
   attackAnimation: {fileID: 0}
@@ -54,6 +54,11 @@ MonoBehaviour:
     interruptible: 0
     interruptCategory: 2
     interruptMatchSize: 4
+  isBoss: 0
+  bossIntroduction:
+  bossVictoryMessage:
+  bossDefeatMessage:
+  bossPhases: []
   healthGrowthPerTier: 0.15
   damageGrowthPerTier: 0.1
   cooldownReductionEveryTiers: 3

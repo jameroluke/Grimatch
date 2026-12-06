@@ -17,7 +17,7 @@ MonoBehaviour:
   archetype: Dungeon Threat
   description: A basic melee creature with a direct physical attack.
   strategyHint: BALANCED PHYSICAL THREAT
-  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
+  portrait: {fileID: 21300000, guid: a5893f33c0e126740adba585fd09c57a, type: 3}
   portraitTint: {r: 1, g: 1, b: 1, a: 1}
   idleAnimation: {fileID: 0}
   telegraphAnimation: {fileID: 0}
@@ -42,6 +42,11 @@ MonoBehaviour:
     interruptible: 0
     interruptCategory: 2
     interruptMatchSize: 4
+  isBoss: 0
+  bossIntroduction:
+  bossVictoryMessage:
+  bossDefeatMessage:
+  bossPhases: []
   healthGrowthPerTier: 0.15
   damageGrowthPerTier: 0.1
   cooldownReductionEveryTiers: 3

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Empty Chalice
   description: All healing increases by 25% per stack.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: 9208272729325974040, guid: b321a3a37bf960944a0855697b5070db, type: 2}
+  icon: {fileID: 21300000, guid: 6f6569dc6f0121a4e8161a36b790f816, type: 3}
   rarity: 0
   accentColor: {r: 0.45, g: 0.9, b: 0.58, a: 1}
   effectType: 7

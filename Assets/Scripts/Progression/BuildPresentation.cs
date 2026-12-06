@@ -1,4 +1,5 @@
 using System;
+using System.Text;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -119,7 +120,14 @@ namespace Grimatch
                 return;
             }
 
-            buildSummaryText.text = run.GetBuildSummary();
+            StringBuilder equipmentLine = new StringBuilder("BUILD");
+            foreach (EquipmentDefinition item in run.EquippedItems)
+            {
+                equipmentLine.Append("  •  ");
+                equipmentLine.Append(item.DisplayName.ToUpperInvariant());
+            }
+
+            buildSummaryText.text = equipmentLine.ToString();
             int relicIndex = 0;
             int totalRelics = 0;
             foreach (RelicDefinition relic in run.ActiveRelics)
@@ -132,9 +140,10 @@ namespace Grimatch
 
                 activeRelicIcons[relicIndex].gameObject.SetActive(true);
                 activeRelicIcons[relicIndex].sprite = relic.Icon;
-                activeRelicIcons[relicIndex].color = relic.AccentColor;
+                activeRelicIcons[relicIndex].color = Color.white;
                 int stacks = run.GetRelicStacks(relic);
                 activeRelicStackTexts[relicIndex].text = stacks > 1 ? $"x{stacks}" : string.Empty;
+                activeRelicStackTexts[relicIndex].color = relic.AccentColor;
                 relicIndex++;
             }
 

@@ -16,7 +16,7 @@ MonoBehaviour:
   category: 4
   displayName: Gold
   shortLabel: GOLD
-  sprite: {fileID: 7035084701087521788, guid: ca74ee048f3710740a662c9847bcb0db, type: 2}
+  sprite: {fileID: 21300000, guid: f857077e3eef4674ba66afa2225bcd98, type: 3}
   displayColor: {r: 0.68, g: 0.47, b: 0.08, a: 1}
   matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
   matchEffect: Collects expedition currency.

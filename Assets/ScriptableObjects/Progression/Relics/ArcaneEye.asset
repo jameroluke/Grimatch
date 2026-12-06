@@ -17,7 +17,7 @@ MonoBehaviour:
   description: Otherwise ineligible Magic matches have a 25% chance per stack to
     forge Lightning.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: -1789968555666885800, guid: a468a8b717ec9e74f8f04f0082b16ace, type: 2}
+  icon: {fileID: 21300000, guid: a2900b4d71c039d4c816b8f427f72209, type: 3}
   rarity: 2
   accentColor: {r: 0.75, g: 0.45, b: 1, a: 1}
   effectType: 4

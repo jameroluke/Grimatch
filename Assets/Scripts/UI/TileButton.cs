@@ -10,14 +10,14 @@ namespace Grimatch
     [RequireComponent(typeof(Button), typeof(Image), typeof(Outline))]
     public sealed class TileButton : MonoBehaviour, IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
     {
-        private const float MinimumDragDistance = 30f;
-
         private static readonly Color SelectionColor = new Color(1f, 0.78f, 0.22f, 1f);
         private static readonly Color EmptyColor = new Color(0.12f, 0.12f, 0.16f, 0.35f);
 
         private Button button;
         private Image background;
+        private Image iconShadow;
         private Image icon;
+        private Image effect;
         private TMP_Text label;
         private TMP_Text specialBadge;
         private TMP_Text curseBadge;
@@ -32,6 +32,10 @@ namespace Grimatch
         private TileModifierData modifier;
         private PhaseTwoSettings phaseTwoSettings;
         private Vector2 dragStartPosition;
+        private Vector3 authoredTileScale;
+        private Color surfaceColor;
+        private Color highlightColor;
+        private float highlightStrength;
         private bool interactionEnabled;
         private bool dragged;
         private Coroutine visualRoutine;
@@ -92,31 +96,43 @@ namespace Grimatch
         public void SetSelected(bool selected)
         {
             CacheComponents();
-            outline.enabled = selected || PresentationPreferences.HighContrast;
-            outline.effectColor = PresentationPreferences.HighContrast ? Color.white : SelectionColor;
-            outline.effectDistance = PresentationPreferences.HighContrast
-                ? new Vector2(2f, -2f)
-                : new Vector2(4f, -4f);
+            bool highContrast = PresentationPreferences.HighContrast;
+            outline.enabled = selected || highContrast;
+            outline.effectColor = highContrast && !selected ? Color.white : SelectionColor;
+            outline.effectDistance = selected ? new Vector2(5f, -5f) : new Vector2(2f, -2f);
+            SetHighlight(SelectionColor, selected ? 0.42f : 0f);
+            if (PresentationPreferences.ReducedMotion)
+            {
+                StopVisualRoutine();
+                visualRoot.localScale = Vector3.one;
+                return;
+            }
+
             StartVisualRoutine(AnimateSelection(
-                selected ? 1.08f : 1f,
+                selected ? 1.06f : 1f,
                 phaseTwoSettings != null ? phaseTwoSettings.SelectionAnimationDuration : 0.12f));
         }
 
         public void PlayMatchAnimation()
         {
             CacheComponents();
-            if (definition == null || definition.MatchAnimation == null || animationComponent == null)
+            if (definition == null)
             {
                 return;
             }
 
-            string clipName = definition.MatchAnimation.name;
-            if (animationComponent.GetClip(clipName) == null)
+            AnimationClip clip = definition.MatchAnimation;
+            if (!PresentationPreferences.ReducedMotion && clip != null && clip.legacy && animationComponent != null)
             {
-                animationComponent.AddClip(definition.MatchAnimation, clipName);
+                if (animationComponent.GetClip(clip.name) == null)
+                {
+                    animationComponent.AddClip(clip, clip.name);
+                }
+
+                animationComponent.Play(clip.name);
             }
 
-            animationComponent.Play(clipName);
+            StartVisualRoutine(AnimateMatch(definition.DisplayColor));
         }
 
         public void PlayDestructionAnimation(float duration)
@@ -124,9 +140,16 @@ namespace Grimatch
             StartVisualRoutine(AnimateDestruction(duration));
         }
 
-        public void PlayFallAnimation(float duration)
+        public void PlayFallAnimation(float duration, int clearedRows = 1)
         {
-            StartVisualRoutine(AnimateFall(duration));
+            if (PresentationPreferences.ReducedMotion)
+            {
+                return;
+            }
+
+            CacheComponents();
+            float distance = visualRoot.rect.height * Mathf.Min(0.42f, 0.24f + 0.08f * (clearedRows - 1));
+            StartVisualRoutine(AnimateFall(duration, distance));
         }
 
         public void PlaySpecialActivation(Color color, float duration)
@@ -146,9 +169,17 @@ namespace Grimatch
             StopVisualRoutine();
             other.StopVisualRoutine();
 
+            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
+            if (PresentationPreferences.ReducedMotion)
+            {
+                yield return new WaitForSeconds(safeDuration);
+                yield break;
+            }
+
             Vector3 firstStart = visualRoot.position;
             Vector3 secondStart = other.visualRoot.position;
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
+            // Slight separation makes both icons readable as they pass each other.
+            Vector3 swapOffset = Vector3.Cross(Vector3.forward, secondStart - firstStart) * 0.12f;
             float elapsed = 0f;
 
             while (elapsed < safeDuration)
@@ -156,8 +187,9 @@ namespace Grimatch
                 elapsed += Time.deltaTime;
                 float progress = Mathf.Clamp01(elapsed / safeDuration);
                 float eased = progress * progress * (3f - 2f * progress);
-                visualRoot.position = Vector3.Lerp(firstStart, secondStart, eased);
-                other.visualRoot.position = Vector3.Lerp(secondStart, firstStart, eased);
+                Vector3 arc = swapOffset * Mathf.Sin(progress * Mathf.PI);
+                visualRoot.position = Vector3.Lerp(firstStart, secondStart, eased) + arc;
+                other.visualRoot.position = Vector3.Lerp(secondStart, firstStart, eased) - arc;
                 yield return null;
             }
 
@@ -199,7 +231,15 @@ namespace Grimatch
 
             SetSelected(false);
             Vector2 dragDelta = eventData.position - dragStartPosition;
-            if (dragDelta.magnitude < MinimumDragDistance)
+            float tilePixels = ((RectTransform)transform).rect.width;
+            Canvas canvas = GetComponentInParent<Canvas>();
+            if (canvas != null)
+            {
+                tilePixels *= canvas.scaleFactor;
+            }
+
+            float minimumDragDistance = Mathf.Clamp(tilePixels * 0.3f, 36f, 64f);
+            if (dragDelta.magnitude < minimumDragDistance)
             {
                 return;
             }
@@ -223,6 +263,12 @@ namespace Grimatch
         {
             CacheComponents();
             StopVisualRoutine();
+            if (animationComponent != null && animationComponent.isPlaying)
+            {
+                animationComponent.Stop();
+                transform.localScale = authoredTileScale;
+            }
+
             visualRoot.anchoredPosition = Vector2.zero;
             visualRoot.localScale = Vector3.one;
             visualRoot.localRotation = Quaternion.identity;
@@ -231,7 +277,9 @@ namespace Grimatch
             if (definition == null)
             {
                 interactionEnabled = false;
-                background.color = EmptyColor;
+                surfaceColor = EmptyColor;
+                SetHighlight(Color.white, 0f);
+                iconShadow.enabled = false;
                 icon.enabled = false;
                 label.text = string.Empty;
                 specialBadge.text = string.Empty;
@@ -240,7 +288,25 @@ namespace Grimatch
                 return;
             }
 
-            Color tileColor = definition.DisplayColor;
+            Color tileColor;
+            switch (definition.Category)
+            {
+                case TileCategory.Sword:
+                    tileColor = new Color(0.725f, 0.212f, 0.275f, 1f);
+                    break;
+                case TileCategory.Shield:
+                    tileColor = new Color(0.157f, 0.416f, 0.471f, 1f);
+                    break;
+                case TileCategory.Magic:
+                    tileColor = new Color(0.443f, 0.188f, 0.659f, 1f);
+                    break;
+                case TileCategory.Food:
+                    tileColor = new Color(0.204f, 0.486f, 0.306f, 1f);
+                    break;
+                default:
+                    tileColor = new Color(0.722f, 0.475f, 0.071f, 1f);
+                    break;
+            }
             if (special.IsSpecial && phaseTwoSettings != null)
             {
                 SpecialTilePresentation presentation = phaseTwoSettings.GetSpecialPresentation(special.Type);
@@ -265,7 +331,10 @@ namespace Grimatch
                 curseBadge.text = string.Empty;
             }
 
-            background.color = tileColor;
+            surfaceColor = tileColor;
+            SetHighlight(Color.white, 0f);
+            iconShadow.sprite = definition.Sprite;
+            iconShadow.enabled = definition.Sprite != null;
             icon.sprite = definition.Sprite;
             icon.enabled = definition.Sprite != null;
             label.text = definition.ShortLabel;
@@ -281,6 +350,7 @@ namespace Grimatch
             button = GetComponent<Button>();
             outline = GetComponent<Outline>();
             animationComponent = GetComponent<Animation>();
+            authoredTileScale = transform.localScale;
 
             Transform visualRootTransform = transform.Find("Visual Root");
             visualRoot = visualRootTransform != null ? visualRootTransform.GetComponent<RectTransform>() : null;
@@ -297,23 +367,29 @@ namespace Grimatch
                 background = GetComponent<Image>();
             }
 
+            surfaceColor = background.color;
+
             if (visualCanvasGroup == null)
             {
                 Debug.LogError("TileButton Visual Root requires a CanvasGroup.", this);
             }
 
+            Transform iconShadowTransform = visualRoot.Find("Icon Shadow");
             Transform iconTransform = visualRoot.Find("Icon");
             Transform labelTransform = visualRoot.Find("Label");
             Transform specialBadgeTransform = visualRoot.Find("Special Badge");
             Transform curseBadgeTransform = visualRoot.Find("Curse Badge");
+            Transform effectTransform = visualRoot.Find("Effect");
+            iconShadow = iconShadowTransform != null ? iconShadowTransform.GetComponent<Image>() : null;
             icon = iconTransform != null ? iconTransform.GetComponent<Image>() : null;
             label = labelTransform != null ? labelTransform.GetComponent<TMP_Text>() : null;
             specialBadge = specialBadgeTransform != null ? specialBadgeTransform.GetComponent<TMP_Text>() : null;
             curseBadge = curseBadgeTransform != null ? curseBadgeTransform.GetComponent<TMP_Text>() : null;
+            effect = effectTransform != null ? effectTransform.GetComponent<Image>() : null;
 
-            if (icon == null || label == null || specialBadge == null || curseBadge == null || background == null || visualCanvasGroup == null)
+            if (iconShadow == null || icon == null || label == null || specialBadge == null || curseBadge == null || background == null || visualCanvasGroup == null)
             {
-                Debug.LogError("TileButton prefab requires Visual Root with Icon, Label, Special Badge, Curse Badge, Image, and CanvasGroup.", this);
+                Debug.LogError("TileButton prefab requires Visual Root with Icon Shadow, Icon, Label, Special Badge, Curse Badge, Image, and CanvasGroup.", this);
             }
         }
 
@@ -335,18 +411,29 @@ namespace Grimatch
             }
         }
 
+        private void SetHighlight(Color accent, float strength)
+        {
+            highlightColor = accent;
+            highlightStrength = strength;
+            Color light = Color.Lerp(accent, Color.white, 0.58f);
+            background.color = Color.Lerp(surfaceColor, light, strength * 0.48f);
+            if (effect != null)
+            {
+                light.a = strength * 0.9f;
+                effect.color = light;
+            }
+        }
+
         private IEnumerator AnimateSelection(float targetScale, float duration)
         {
             Vector3 startScale = visualRoot.localScale;
             Vector3 endScale = Vector3.one * targetScale;
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-            float elapsed = 0f;
+            float safeDuration = Mathf.Max(0.05f, duration);
 
-            while (elapsed < safeDuration)
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                visualRoot.localScale = Vector3.Lerp(startScale, endScale, progress);
+                float settle = 1f - Mathf.Pow(1f - elapsed / safeDuration, 3f);
+                visualRoot.localScale = Vector3.Lerp(startScale, endScale, settle);
                 yield return null;
             }
 
@@ -354,41 +441,61 @@ namespace Grimatch
             visualRoutine = null;
         }
 
-        private IEnumerator AnimateDestruction(float duration)
+        private IEnumerator AnimateMatch(Color accent)
         {
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-            float elapsed = 0f;
-            Vector3 startScale = visualRoot.localScale;
-
-            while (elapsed < safeDuration)
+            const float duration = 0.18f;
+            float strength = PresentationPreferences.ReducedMotion ? 0.48f : 0.75f;
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.deltaTime)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                visualRoot.localScale = Vector3.Lerp(startScale, Vector3.one * 0.25f, progress);
-                visualRoot.localRotation = Quaternion.Euler(0f, 0f, progress * 18f);
-                visualCanvasGroup.alpha = 1f - progress;
+                SetHighlight(accent, strength * (1f - elapsed / duration));
                 yield return null;
             }
 
+            SetHighlight(accent, 0f);
             visualRoutine = null;
         }
 
-        private IEnumerator AnimateFall(float duration)
+        private IEnumerator AnimateDestruction(float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-            float elapsed = 0f;
-            visualRoot.anchoredPosition = new Vector2(0f, 38f);
-            visualRoot.localScale = Vector3.one * 0.9f;
-            visualCanvasGroup.alpha = 0.15f;
+            float safeDuration = Mathf.Max(0.05f, duration);
+            bool reducedMotion = PresentationPreferences.ReducedMotion;
+            Vector3 startScale = visualRoot.localScale;
+            float turn = (X + Y) % 2 == 0 ? 12f : -12f;
+            Color accent = highlightStrength > 0f ? highlightColor : surfaceColor;
 
-            while (elapsed < safeDuration)
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                float eased = 1f - Mathf.Pow(1f - progress, 3f);
-                visualRoot.anchoredPosition = Vector2.Lerp(new Vector2(0f, 38f), Vector2.zero, eased);
-                visualRoot.localScale = Vector3.Lerp(Vector3.one * 0.9f, Vector3.one, eased);
-                visualCanvasGroup.alpha = Mathf.Lerp(0.15f, 1f, eased);
+                float progress = elapsed / safeDuration;
+                float breakProgress = Mathf.InverseLerp(0.18f, 1f, progress);
+                visualCanvasGroup.alpha = 1f - Mathf.SmoothStep(0f, 1f, breakProgress);
+                SetHighlight(accent, (1f - breakProgress) * (reducedMotion ? 0.48f : 0.86f));
+                if (!reducedMotion)
+                {
+                    float expansion = Mathf.Sin(Mathf.InverseLerp(0f, 0.36f, progress) * Mathf.PI) * 0.11f;
+                    visualRoot.localScale = startScale * (1f + expansion - 0.76f * breakProgress);
+                    visualRoot.localRotation = Quaternion.Euler(0f, 0f, breakProgress * turn);
+                }
+
+                yield return null;
+            }
+
+            visualCanvasGroup.alpha = 0f;
+            SetHighlight(accent, 0f);
+            visualRoutine = null;
+        }
+
+        private IEnumerator AnimateFall(float duration, float distance)
+        {
+            float safeDuration = Mathf.Max(0.05f, duration);
+
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
+            {
+                float progress = elapsed / safeDuration;
+                float fall = Mathf.InverseLerp(0f, 0.77f, progress);
+                float landing = Mathf.Sin(Mathf.InverseLerp(0.77f, 1f, progress) * Mathf.PI);
+                visualRoot.anchoredPosition = Vector2.up * (distance * (1f - fall * fall));
+                visualRoot.localScale = new Vector3(1f + 0.06f * landing, 1f - 0.08f * landing, 1f);
+                visualCanvasGroup.alpha = Mathf.Lerp(0.35f, 1f, progress * 3f);
                 yield return null;
             }
 
@@ -400,24 +507,42 @@ namespace Grimatch
 
         private IEnumerator AnimateSpecial(Color color, float duration)
         {
-            float safeDuration = Mathf.Max(0.05f, PresentationPreferences.MotionDuration(duration));
-            float elapsed = 0f;
-            Color originalColor = background.color;
+            float safeDuration = Mathf.Max(0.05f, duration);
+            bool reducedMotion = PresentationPreferences.ReducedMotion;
+            Vector3 startScale = visualRoot.localScale;
 
-            while (elapsed < safeDuration)
+            for (float elapsed = 0f; elapsed < safeDuration; elapsed += Time.deltaTime)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / safeDuration);
-                float pulse = Mathf.Sin(progress * Mathf.PI);
-                visualRoot.localScale = Vector3.one * Mathf.Lerp(1f, 1.28f, pulse);
-                visualRoot.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(progress * Mathf.PI * 4f) * 8f);
-                background.color = Color.Lerp(originalColor, color, pulse * 0.75f);
+                float progress = elapsed / safeDuration;
+                float pulse = 1f - Mathf.SmoothStep(0f, 1f, progress);
+                SetHighlight(color, pulse * (reducedMotion ? 0.52f : 1f));
+                if (!reducedMotion)
+                {
+                    float flare = Mathf.Sin(Mathf.Pow(progress, 0.55f) * Mathf.PI);
+                    Vector3 stretch;
+                    switch (special.Type)
+                    {
+                        case SpecialTileType.Lightning:
+                            stretch = special.LightningDirection == LightningDirection.Column
+                                ? new Vector3(0.96f, 1.24f, 1f)
+                                : new Vector3(1.24f, 0.96f, 1f);
+                            break;
+                        case SpecialTileType.Bomb:
+                            stretch = new Vector3(1.24f, 1.24f, 1f);
+                            break;
+                        default:
+                            stretch = new Vector3(1.08f, 1.16f, 1f);
+                            break;
+                    }
+
+                    visualRoot.localScale = Vector3.Scale(startScale, Vector3.Lerp(Vector3.one, stretch, flare));
+                }
+
                 yield return null;
             }
 
             visualRoot.localScale = Vector3.one;
-            visualRoot.localRotation = Quaternion.identity;
-            background.color = originalColor;
+            SetHighlight(color, 0f);
             visualRoutine = null;
         }
     }

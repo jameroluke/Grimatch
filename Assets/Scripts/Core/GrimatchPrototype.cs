@@ -333,6 +333,11 @@ namespace Grimatch
 
         private IEnumerator CompleteBossFailure(ExpeditionEndReason reason)
         {
+            if (reason == ExpeditionEndReason.Death)
+            {
+                yield return playerPresentation.PlayDefeat();
+            }
+
             yield return enemyManager.BossPresentation.PlayDefeat(enemyManager.CurrentDefinition);
             expeditionManager.CompleteFailure(reason);
         }
@@ -344,6 +349,23 @@ namespace Grimatch
             inputEnabled = false;
             SetBoardInteractivity(false);
             enemyManager.BossPresentation.ResetPresentation();
+            if (result.Reason == ExpeditionEndReason.Death)
+            {
+                StartCoroutine(ShowResultAfterDefeat(result));
+                return;
+            }
+
+            PresentExpeditionResult(result);
+        }
+
+        private IEnumerator ShowResultAfterDefeat(ExpeditionResult result)
+        {
+            yield return playerPresentation.PlayDefeat();
+            PresentExpeditionResult(result);
+        }
+
+        private void PresentExpeditionResult(ExpeditionResult result)
+        {
             int relicCount = BuildManager.ActiveRun != null ? BuildManager.ActiveRun.RelicCount : 0;
             int relicsDiscovered = BuildManager.CurrentRunNewDiscoveries;
             ShowExpeditionResult(result, relicCount, relicsDiscovered);
@@ -353,7 +375,11 @@ namespace Grimatch
 
         private void HandleEnvironmentalDamage(int damage)
         {
-            playerPresentation.PlayHit();
+            if (!combat.PlayerIsDead)
+            {
+                playerPresentation.PlayHit();
+            }
+
             gameAudio.PlayEnemyAttack();
             combatFeedback.ShowIncomingDamage(
                 new EnemyAttackResult(damage, 0, false, string.Empty),
@@ -542,7 +568,7 @@ namespace Grimatch
 
                 board.CollapseAndRefill();
                 RefreshBoard();
-                PlayFallAnimations();
+                PlayFallAnimations(specialResolution.PositionsToClear);
                 yield return new WaitForSeconds(fallPause);
 
                 if (specialResolution.SafetyLimitReached)
@@ -593,7 +619,8 @@ namespace Grimatch
             {
                 if (currentEncounterPlan.IsBoss)
                 {
-                    yield return enemyManager.BossPresentation.PlayDefeat(enemyManager.CurrentDefinition);
+                    yield return CompleteBossFailure(ExpeditionEndReason.Death);
+                    yield break;
                 }
 
                 expeditionManager.SetResolutionPaused(false);
@@ -603,6 +630,7 @@ namespace Grimatch
 
             if (enemyManager.IsDead)
             {
+                yield return playerPresentation.PlayVictory();
                 if (currentEncounterPlan.IsBoss)
                 {
                     gameAudio.PlayVictory();
@@ -674,9 +702,13 @@ namespace Grimatch
                     gameAudio.PlayBlock();
                 }
 
-                if (attackResult.HealthDamage > 0)
+                if (attackResult.HealthDamage > 0 && !combat.PlayerIsDead)
                 {
                     playerPresentation.PlayHit();
+                }
+                else if (attackResult.HealthDamage == 0 && attackResult.AbsorbedDamage > 0)
+                {
+                    playerPresentation.PlayBlock();
                 }
 
                 combatFeedback.ShowIncomingDamage(
@@ -880,13 +912,22 @@ namespace Grimatch
             }
         }
 
-        private void PlayFallAnimations()
+        private void PlayFallAnimations(HashSet<BoardPosition> clearedPositions)
         {
-            for (int y = 0; y < BoardHeight; y++)
+            for (int x = 0; x < BoardWidth; x++)
             {
-                for (int x = 0; x < BoardWidth; x++)
+                int clearedRows = 0;
+                for (int y = 0; y < BoardHeight; y++)
                 {
-                    tileViews[x, y].PlayFallAnimation(fallPause);
+                    if (clearedPositions.Contains(new BoardPosition(x, y)))
+                    {
+                        clearedRows++;
+                    }
+
+                    if (clearedRows > 0)
+                    {
+                        tileViews[x, y].PlayFallAnimation(fallPause, clearedRows);
+                    }
                 }
             }
         }
@@ -1030,7 +1071,7 @@ namespace Grimatch
             }
 
             combatLog.Insert(0, message);
-            while (combatLog.Count > 8)
+            while (combatLog.Count > 3)
             {
                 combatLog.RemoveAt(combatLog.Count - 1);
             }

@@ -16,7 +16,7 @@ MonoBehaviour:
   category: 1
   displayName: Shield
   shortLabel: SHIELD
-  sprite: {fileID: 8285492327132478450, guid: e8f17c7d59fcf0443b516171aff7d26a, type: 2}
+  sprite: {fileID: 21300000, guid: 3202850d9319887499e998409915fb74, type: 3}
   displayColor: {r: 0.13, g: 0.38, b: 0.63, a: 1}
   matchAnimation: {fileID: 7400000, guid: 28a9e02b85a233e429c5636794ce35d2, type: 2}
   matchEffect: Grants armor that absorbs incoming damage.

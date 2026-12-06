@@ -17,7 +17,7 @@ MonoBehaviour:
   description: Increases gold rewards by 15% and combo time by 10%.
   unlockCondition: Starter equipment.
   category: 3
-  icon: {fileID: 7035084701087521788, guid: ca74ee048f3710740a662c9847bcb0db, type: 2}
+  icon: {fileID: 21300000, guid: eb9d71b43d547c54ca76c2df0fa42d4e, type: 3}
   accentColor: {r: 1, g: 0.78, b: 0.22, a: 1}
   unlockedByDefault: 1
   modifiers:

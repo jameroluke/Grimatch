@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Lucky Charm
   description: Treasure rooms grant 35% more gold and 25% more time per stack.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: 7035084701087521788, guid: ca74ee048f3710740a662c9847bcb0db, type: 2}
+  icon: {fileID: 21300000, guid: b253b412680a8c048a9980320bc7c6c4, type: 3}
   rarity: 1
   accentColor: {r: 0.4, g: 0.72, b: 1, a: 1}
   effectType: 8

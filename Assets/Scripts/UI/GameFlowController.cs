@@ -24,6 +24,26 @@ namespace Grimatch
         [SerializeField] private Button settingsButton;
         [SerializeField] private TMP_Text menuStatusText;
 
+        [Header("Demo Rewards")]
+        [SerializeField] private CanvasGroup menuControls;
+        [SerializeField] private TMP_Text crystalBalance;
+        [SerializeField] private Button watchAdButton;
+        [SerializeField] private Button buyCrystalsButton;
+        [SerializeField] private GameObject offerRoot;
+        [SerializeField] private TMP_Text offerTitle;
+        [SerializeField] private TMP_Text offerDetails;
+        [SerializeField] private Image adProgress;
+        [SerializeField] private Button confirmPurchaseButton;
+        [SerializeField] private Button closeOfferButton;
+        [SerializeField] private TMP_Text closeOfferLabel;
+
+        private const int AdSeconds = 5;
+        private const int AdCrystals = 10;
+        private const int PackCrystals = 100;
+        private int sessionCrystals;
+        private Button offerOpener;
+        private Coroutine adRoutine;
+
         [Header("Dungeon HUD")]
         [SerializeField] private Button pauseButton;
 
@@ -65,6 +85,9 @@ namespace Grimatch
             gameplay != null && buildManager != null && gameAudio != null && gameAudio.IsConfigured &&
             mainMenuRoot != null && startButton != null && continueButton != null && sanctuaryButton != null &&
             equipmentButton != null && relicCollectionButton != null && settingsButton != null && menuStatusText != null &&
+            menuControls != null && crystalBalance != null && watchAdButton != null && buyCrystalsButton != null &&
+            offerRoot != null && offerTitle != null && offerDetails != null && adProgress != null &&
+            confirmPurchaseButton != null && closeOfferButton != null && closeOfferLabel != null &&
             pauseButton != null && pauseRoot != null && resumeButton != null && pauseSettingsButton != null && pauseMainMenuButton != null &&
             settingsRoot != null && masterVolumeSlider != null && musicVolumeSlider != null && sfxVolumeSlider != null &&
             reducedMotionToggle != null && highContrastToggle != null && settingsCloseButton != null &&
@@ -79,7 +102,11 @@ namespace Grimatch
                 return;
             }
 
-            if (settingsRoot.activeSelf)
+            if (offerRoot.activeSelf)
+            {
+                CloseOffer();
+            }
+            else if (settingsRoot.activeSelf)
             {
                 CloseSettings();
             }
@@ -91,7 +118,7 @@ namespace Grimatch
             {
                 CloseInformation();
             }
-            else if (paused)
+            else if (paused && !mainMenuRoot.activeSelf)
             {
                 ResumeGame();
             }
@@ -110,6 +137,10 @@ namespace Grimatch
             }
 
             startButton.onClick.RemoveListener(StartExpedition);
+            watchAdButton.onClick.RemoveListener(WatchAd);
+            buyCrystalsButton.onClick.RemoveListener(PreviewPurchase);
+            confirmPurchaseButton.onClick.RemoveListener(ConfirmPurchase);
+            closeOfferButton.onClick.RemoveListener(CloseOffer);
             continueButton.onClick.RemoveListener(ContinueRun);
             sanctuaryButton.onClick.RemoveListener(OpenSanctuaryInformation);
             equipmentButton.onClick.RemoveListener(OpenEquipment);
@@ -140,6 +171,7 @@ namespace Grimatch
 
             initialized = true;
             BindButtons();
+            UpdateBalance();
             masterVolumeSlider.SetValueWithoutNotify(PresentationPreferences.MasterVolume);
             musicVolumeSlider.SetValueWithoutNotify(PresentationPreferences.MusicVolume);
             sfxVolumeSlider.SetValueWithoutNotify(PresentationPreferences.SfxVolume);
@@ -164,6 +196,10 @@ namespace Grimatch
         private void BindButtons()
         {
             startButton.onClick.AddListener(StartExpedition);
+            watchAdButton.onClick.AddListener(WatchAd);
+            buyCrystalsButton.onClick.AddListener(PreviewPurchase);
+            confirmPurchaseButton.onClick.AddListener(ConfirmPurchase);
+            closeOfferButton.onClick.AddListener(CloseOffer);
             continueButton.onClick.AddListener(ContinueRun);
             sanctuaryButton.onClick.AddListener(OpenSanctuaryInformation);
             equipmentButton.onClick.AddListener(OpenEquipment);
@@ -178,6 +214,103 @@ namespace Grimatch
             catalogCloseButton.onClick.AddListener(CloseCatalog);
             resultNewExpeditionButton.onClick.AddListener(StartExpedition);
             resultMainMenuButton.onClick.AddListener(ReturnToMainMenuFromResults);
+        }
+
+        private void UpdateBalance()
+        {
+            crystalBalance.text = $"DEMO CRYSTALS   {sessionCrystals:N0}";
+        }
+
+        private void OpenOffer(Button opener)
+        {
+            PlayClick();
+            offerOpener = opener;
+            menuControls.interactable = false;
+            menuControls.alpha = 0f;
+            confirmPurchaseButton.gameObject.SetActive(opener == buyCrystalsButton);
+            adProgress.gameObject.SetActive(opener == watchAdButton);
+            closeOfferLabel.text = "CANCEL";
+            ShowRoot(offerRoot);
+            Select(closeOfferButton);
+        }
+
+        private void WatchAd()
+        {
+            if (offerRoot.activeSelf)
+            {
+                return;
+            }
+
+            OpenOffer(watchAdButton);
+            offerTitle.text = "DEMO AD";
+            adRoutine = StartCoroutine(PlayDemoAd());
+        }
+
+        private IEnumerator PlayDemoAd()
+        {
+            int secondsShown = 0;
+            for (float elapsed = 0f; elapsed < AdSeconds; elapsed += Time.unscaledDeltaTime)
+            {
+                adProgress.fillAmount = elapsed / AdSeconds;
+                int remaining = Mathf.CeilToInt(AdSeconds - elapsed);
+                if (remaining != secondsShown)
+                {
+                    secondsShown = remaining;
+                    offerDetails.text = $"Watch to earn {AdCrystals} crystals\n{remaining}s remaining";
+                }
+                yield return null;
+            }
+
+            adRoutine = null;
+            GrantCrystals(AdCrystals);
+        }
+
+        private void PreviewPurchase()
+        {
+            if (offerRoot.activeSelf)
+            {
+                return;
+            }
+
+            OpenOffer(buyCrystalsButton);
+            offerTitle.text = "DEMO PURCHASE";
+            offerDetails.text = $"{PackCrystals} crystals for $0.99\nSimulation only. No real charge.";
+        }
+
+        private void ConfirmPurchase()
+        {
+            if (confirmPurchaseButton.gameObject.activeInHierarchy)
+            {
+                PlayClick();
+                GrantCrystals(PackCrystals);
+            }
+        }
+
+        private void GrantCrystals(int amount)
+        {
+            sessionCrystals += amount;
+            UpdateBalance();
+            adProgress.gameObject.SetActive(false);
+            confirmPurchaseButton.gameObject.SetActive(false);
+            offerTitle.text = $"+{amount} CRYSTALS";
+            offerDetails.text = $"Demo balance   {sessionCrystals:N0}\nAvailable this session";
+            closeOfferLabel.text = "DONE";
+            Select(closeOfferButton);
+        }
+
+        private void CloseOffer()
+        {
+            PlayClick();
+            if (adRoutine != null)
+            {
+                StopCoroutine(adRoutine);
+                adRoutine = null;
+            }
+
+            offerRoot.SetActive(false);
+            menuControls.alpha = 1f;
+            menuControls.interactable = true;
+            Select(offerOpener);
         }
 
         private void StartExpedition()

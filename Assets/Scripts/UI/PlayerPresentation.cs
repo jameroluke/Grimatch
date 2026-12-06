@@ -8,119 +8,159 @@ namespace Grimatch
     {
         [SerializeField] private Image portraitImage;
 
-        private RectTransform portraitRect;
-        private Vector3 authoredScale;
-        private Color authoredColor;
-        private Coroutine animationRoutine;
+        private PortraitVisual visual;
+        private PortraitPose currentPose;
+        private PortraitPose actionStart;
+        private PortraitPose windup;
+        private PortraitPose release;
+        private Color accent;
+        private float duration;
+        private float progress = 1f;
+        private bool defeated;
 
         public bool IsConfigured => portraitImage != null;
 
         private void Awake()
         {
-            portraitRect = portraitImage != null ? portraitImage.rectTransform : null;
-            authoredScale = portraitRect != null ? portraitRect.localScale : Vector3.one;
-            authoredColor = portraitImage != null ? portraitImage.color : Color.white;
+            if (portraitImage != null)
+            {
+                visual = new PortraitVisual(portraitImage);
+            }
+        }
+
+        private void Update()
+        {
+            if (visual == null)
+            {
+                return;
+            }
+
+            if (progress < 1f)
+            {
+                float motionDuration = Mathf.Max(0.08f, PresentationPreferences.MotionDuration(duration));
+                progress = Mathf.Clamp01(progress + Time.deltaTime / motionDuration);
+            }
+
+            if (defeated)
+            {
+                RenderDefeat();
+                return;
+            }
+
+            float breath = Mathf.Sin(Time.time * 2.1f);
+            PortraitPose idle = new PortraitPose(breath * 1.5f, breath * 3.5f, breath, -breath * 0.012f, breath * 0.018f);
+            currentPose = progress < 1f
+                ? PortraitPose.WindUpAndRelease(actionStart, windup, release, idle, progress, 0.18f, 0.39f)
+                : idle;
+            float glow = Mathf.Sin(progress * Mathf.PI) * 0.55f;
+            visual.Apply(currentPose, Color.Lerp(visual.BaseColor, accent, glow));
         }
 
         public void ResetPresentation()
         {
-            StopAllCoroutines();
-            animationRoutine = null;
-            if (portraitRect != null)
-            {
-                portraitRect.localScale = authoredScale;
-                portraitRect.localRotation = Quaternion.identity;
-            }
-
-            if (portraitImage != null)
-            {
-                portraitImage.color = authoredColor;
-            }
+            defeated = false;
+            progress = 1f;
+            currentPose = default;
+            visual?.Restore();
         }
 
         public void PlayMatch(TileCategory category)
         {
-            Color accent;
             switch (category)
             {
                 case TileCategory.Sword:
-                    accent = new Color(1f, 0.3f, 0.25f, 1f);
+                    StartAction(new PortraitPose(-8f, -6f, 7f, 0.07f, -0.08f),
+                        new PortraitPose(24f, 12f, -11f, 0.10f, 0.04f),
+                        new Color(1f, 0.52f, 0.36f), 0.36f);
                     break;
                 case TileCategory.Magic:
-                    accent = new Color(0.72f, 0.42f, 1f, 1f);
+                    StartAction(new PortraitPose(-5f, -5f, 4f, 0.03f, -0.07f),
+                        new PortraitPose(6f, 20f, -4f, -0.02f, 0.13f),
+                        new Color(0.74f, 0.54f, 1f), 0.49f);
                     break;
                 case TileCategory.Shield:
-                    accent = new Color(0.4f, 0.78f, 1f, 1f);
+                    StartAction(new PortraitPose(-4f, -4f, 5f),
+                        new PortraitPose(-10f, -7f, 8f, 0.12f, -0.09f),
+                        new Color(0.47f, 0.79f, 1f), 0.37f);
                     break;
                 case TileCategory.Food:
-                    accent = new Color(0.45f, 1f, 0.55f, 1f);
+                    StartAction(new PortraitPose(0f, -7f, 4f, 0.06f, -0.08f),
+                        new PortraitPose(0f, 10f, -3f, -0.04f, 0.08f),
+                        new Color(0.56f, 0.97f, 0.63f), 0.42f);
                     break;
-                default:
-                    accent = new Color(1f, 0.78f, 0.22f, 1f);
+                case TileCategory.Gold:
+                    StartAction(new PortraitPose(-5f, -3f, 3f),
+                        new PortraitPose(10f, 8f, -5f, 0.06f, 0.08f),
+                        new Color(1f, 0.79f, 0.38f), 0.38f);
                     break;
             }
+        }
 
-            StartAnimation(AnimatePulse(accent, category == TileCategory.Shield ? 1.08f : 1.14f));
+        public void PlayBlock()
+        {
+            StartAction(new PortraitPose(8f, 4f, -4f, 0.08f, 0.06f),
+                new PortraitPose(-11f, -7f, 10f, 0.13f, -0.11f),
+                new Color(0.54f, 0.87f, 1f), 0.36f);
         }
 
         public void PlayHit()
         {
-            StartAnimation(AnimateHit());
+            StartAction(new PortraitPose(2f, 2f, -3f),
+                new PortraitPose(-21f, -11f, 14f, 0.08f, -0.12f),
+                new Color(1f, 0.37f, 0.32f), 0.31f);
         }
 
-        private void StartAnimation(IEnumerator routine)
+        public IEnumerator PlayVictory()
         {
-            if (animationRoutine != null)
-            {
-                StopCoroutine(animationRoutine);
-            }
+            StartAction(new PortraitPose(0f, -6f, 4f, 0.08f, -0.10f),
+                new PortraitPose(5f, 16f, -6f, -0.03f, 0.13f),
+                new Color(1f, 0.83f, 0.49f), 0.5f);
 
-            portraitRect.localScale = authoredScale;
-            portraitRect.localRotation = Quaternion.identity;
-            portraitImage.color = authoredColor;
-            animationRoutine = StartCoroutine(routine);
-        }
-
-        private IEnumerator AnimatePulse(Color accent, float peakScale)
-        {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.32f));
-            float elapsed = 0f;
-            while (elapsed < duration)
+            while (visual != null && isActiveAndEnabled && !defeated && progress < 1f)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                float pulse = Mathf.Sin(progress * Mathf.PI);
-                portraitRect.localScale = authoredScale * Mathf.Lerp(1f, peakScale, pulse);
-                portraitImage.color = Color.Lerp(authoredColor, accent, pulse * 0.55f);
                 yield return null;
             }
-
-            ResetTransform();
         }
 
-        private IEnumerator AnimateHit()
+        public IEnumerator PlayDefeat()
         {
-            float duration = Mathf.Max(0.04f, PresentationPreferences.MotionDuration(0.28f));
-            float elapsed = 0f;
-            while (elapsed < duration)
+            if (!defeated)
             {
-                elapsed += Time.deltaTime;
-                float progress = Mathf.Clamp01(elapsed / duration);
-                float shake = Mathf.Sin(progress * Mathf.PI * 5f);
-                portraitRect.localRotation = Quaternion.Euler(0f, 0f, shake * 5f);
-                portraitImage.color = Color.Lerp(authoredColor, new Color(1f, 0.25f, 0.25f, 1f), Mathf.Sin(progress * Mathf.PI) * 0.7f);
-                yield return null;
+                defeated = true;
+                actionStart = currentPose;
+                progress = 0f;
+                duration = 0.48f;
             }
 
-            ResetTransform();
+            while (visual != null && isActiveAndEnabled && defeated && progress < 1f)
+            {
+                yield return null;
+            }
         }
 
-        private void ResetTransform()
+        private void StartAction(PortraitPose anticipation, PortraitPose impact, Color color, float length)
         {
-            portraitRect.localScale = authoredScale;
-            portraitRect.localRotation = Quaternion.identity;
-            portraitImage.color = authoredColor;
-            animationRoutine = null;
+            if (defeated)
+            {
+                return;
+            }
+
+            actionStart = currentPose;
+            windup = anticipation;
+            release = impact;
+            accent = color;
+            duration = length;
+            progress = 0f;
+        }
+
+        private void RenderDefeat()
+        {
+            currentPose = PortraitPose.WindUpAndRelease(actionStart,
+                new PortraitPose(1f, 7f, -2f, -0.02f, 0.05f),
+                new PortraitPose(-18f, -17f, 18f, 0.08f, -0.13f),
+                new PortraitPose(-21f, -20f, 20f, 0.08f, -0.14f), progress, 0.16f, 0.68f);
+            Color color = Color.Lerp(visual.BaseColor, new Color(0.35f, 0.28f, 0.41f, 1f), progress * 0.85f);
+            visual.Apply(currentPose, color);
         }
     }
 }

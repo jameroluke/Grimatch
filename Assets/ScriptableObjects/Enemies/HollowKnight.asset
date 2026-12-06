@@ -17,14 +17,14 @@ MonoBehaviour:
   archetype: The Last Warden
   description: An ancient knight bound to the dungeon gate.
   strategyHint: "BREAK THE ARMOR \u2022 EXPLOIT THE EXPOSED PHASE"
-  portrait: {fileID: -3124331149865188864, guid: dd2bd2c00a001ae45baeb4de335dfab9, type: 2}
-  portraitTint: {r: 0.52, g: 0.48, b: 0.65, a: 1}
-  idleAnimation: {fileID: 7400000, guid: 0617e0bd1927c9142b9dc56f79b9becd, type: 2}
-  telegraphAnimation: {fileID: 7400000, guid: 0ff850efec1fb6e41992bd1455ec293a, type: 2}
-  attackAnimation: {fileID: 7400000, guid: 57660cc42f5dcc44aaaafc1efb07b8a4, type: 2}
-  hitAnimation: {fileID: 7400000, guid: e6e9b4e49b779ec4585d58dbf87eedcd, type: 2}
-  interruptAnimation: {fileID: 7400000, guid: ec79c7cf13bb38141b7fe392b7d6c2b4, type: 2}
-  deathAnimation: {fileID: 7400000, guid: aa356c705420d3d4ba7d81f327306534, type: 2}
+  portrait: {fileID: 21300000, guid: 1a3beab5f5b1f2d4586e10ebbecdb11d, type: 3}
+  portraitTint: {r: 1, g: 1, b: 1, a: 1}
+  idleAnimation: {fileID: 0}
+  telegraphAnimation: {fileID: 0}
+  attackAnimation: {fileID: 0}
+  hitAnimation: {fileID: 0}
+  interruptAnimation: {fileID: 0}
+  deathAnimation: {fileID: 0}
   maxHealth: 300
   goldReward: 50
   physicalDamageTakenMultiplier: 1

@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Broken Hourglass
   description: Large combos grant 50% more expedition time.
   unlockCondition: Discover in an expedition.
-  icon: {fileID: -1789968555666885800, guid: a468a8b717ec9e74f8f04f0082b16ace, type: 2}
+  icon: {fileID: 21300000, guid: ef969f653e6302d4dae4d88ce5c58ae7, type: 3}
   rarity: 1
   accentColor: {r: 0.4, g: 0.72, b: 1, a: 1}
   effectType: 1
