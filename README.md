@@ -6,6 +6,8 @@ Grimatch is a single-player, dark fantasy match-based dungeon crawler built with
 
 **[Play Grimatch](https://jameroluke.github.io/Grimatch/)**
 
+The browser edition uses HTML, CSS, and JavaScript. Open [`docs/index.html`](docs/index.html) to play the local copy in a browser. GitHub Pages serves the same files from `docs/` with no build step.
+
 ## How to play
 
 1. Choose a route into the dungeon.

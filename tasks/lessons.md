@@ -12,3 +12,4 @@
 - Keep Grimatch art consistently stylized across the environment, characters, tiles, and interface. Favor expressive silhouettes, simplified painted shapes, and selective texture before importing assets, and check the result at portrait phone scale.
 - Center the tile icon and shadow on the visible tile face. Reserve space above and below for badges and captions, then check long HUD strings and simultaneous combat notifications against their rendered bounds.
 - Verify the title screen against the Unity product name and current design document. Use Grimatch as the main logo and keep The Last Lantern as its subtitle.
+- For browser UI references, carry over the layout and feedback patterns. Verify the focal board, companion panels, and motion on wide and portrait viewports while preserving Grimatch’s art and controls.
