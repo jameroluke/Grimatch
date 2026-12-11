@@ -72,7 +72,7 @@
 
   function enemy(id, name, archetype, description, hint, maxHealth, goldReward, stats) {
     return {
-      id, name, archetype, description, hint, maxHealth, goldReward, portrait: asset(id),
+      id, name, archetype, description, hint, maxHealth, goldReward, portrait: asset(`inked/${id}`),
       physicalMultiplier: 1, magicMultiplier: 1, healthGrowthPerTier: 0.15,
       damageGrowthPerTier: 0.1, cooldownReductionEveryTiers: 3, minimumCooldownMoves: 1,
       ...stats,

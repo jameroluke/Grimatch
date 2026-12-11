@@ -13,3 +13,5 @@
 - Center the tile icon and shadow on the visible tile face. Reserve space above and below for badges and captions, then check long HUD strings and simultaneous combat notifications against their rendered bounds.
 - Verify the title screen against the Unity product name and current design document. Use Grimatch as the main logo and keep The Last Lantern as its subtitle.
 - For browser UI references, carry over the layout and feedback patterns. Verify the focal board, companion panels, and motion on wide and portrait viewports while preserving Grimatch’s art and controls.
+- Connect each rewarded ad directly to its promised outcome. Verify that a revive resumes the same expedition and that skipping leaves the defeat screen available.
+- Use the requested Shop label consistently in the browser menu, pause menu, dialog title, and expedition message. When the user requests release-style copy, check the Shop, checkout, ad titles, and confirmation messages for test wording.

@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0c1521">
+  <meta name="theme-color" content="#211e18">
   <meta name="description" content="Match tiles, fight dungeon creatures, and keep your lantern burning in Grimatch: The Last Lantern.">
   <title>Grimatch · The Last Lantern</title>
-  <link rel="icon" href="grimatch-assets/gold.webp" type="image/webp">
+  <link rel="icon" href="grimatch-assets/inked/gold.webp" type="image/webp">
   <link rel="stylesheet" href="grimatch.css">
   <script defer src="grimatch-content.js"></script>
   <script defer src="grimatch-board.js"></script>
@@ -17,7 +17,7 @@
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand">
-        <span class="brand-emblem"><img src="grimatch-assets/gold.webp" alt="" width="30" height="30"></span>
+        <span class="brand-emblem"><img src="grimatch-assets/inked/gold.webp" alt="" width="30" height="30"></span>
         <div class="brand-name"><strong>Grimatch</strong><span>The Last Lantern</span></div>
       </div>
       <nav class="masthead-actions" aria-label="Game controls">
@@ -42,6 +42,7 @@
             <button id="equipment">Equipment</button>
             <button id="relics">Relics</button>
           </div>
+          <button id="shop" type="button">Shop</button>
           <p id="boot-error" class="notice" role="alert" hidden>The game files could not load. Reload the page to try again.</p>
           <noscript><p class="notice">Grimatch needs JavaScript to play.</p></noscript>
         </div>
@@ -62,10 +63,6 @@
       </header>
 
       <section class="hud card" aria-label="Player resources">
-        <div class="keeper-visual">
-          <span class="portrait-label">Lantern Keeper</span>
-          <img class="keeper" alt="" width="256" height="254" id="keeper">
-        </div>
         <div class="hud-body">
           <h2 class="rail-heading">Survival</h2>
           <div class="hud-vitals">
@@ -79,9 +76,14 @@
             </div>
           </div>
           <div class="hud-stats">
-            <span>Armor <strong id="armor"></strong></span>
-            <span>Gold <strong id="gold"></strong></span>
+            <span><img src="grimatch-assets/inked/shield.webp" alt="" width="20" height="20">Armor <strong id="armor"></strong></span>
+            <span><img src="grimatch-assets/inked/gold.webp" alt="" width="20" height="20">Gold <strong id="gold"></strong></span>
           </div>
+        </div>
+        <div class="combo">
+          <label for="combo">Combo</label>
+          <progress id="combo" max="100" value="0"></progress>
+          <span id="combo-tier">Building</span>
         </div>
       </section>
 
@@ -89,51 +91,58 @@
 
       <section id="combat" class="combat" aria-label="Combat" hidden>
         <div class="board-wrap">
-          <div class="combo card">
-            <label for="combo">Combo</label>
-            <progress id="combo" max="100" value="0"></progress>
-            <span id="combo-tier">Building</span>
-          </div>
-          <div class="board-frame">
-            <div class="board" id="board" role="group" aria-label="Match board"></div>
-            <div id="board-effects" aria-hidden="true"></div>
+          <div class="battle-chamber">
+            <div class="arena">
+              <div class="combat-stage" id="combat-stage" aria-hidden="true">
+                <div class="fighter fighter-keeper" id="keeper-actor">
+                  <img class="fighter-idle" src="grimatch-assets/inked/lantern-keeper.webp" alt="" width="383" height="361">
+                  <img class="fighter-pose" data-pose="strike" src="grimatch-assets/inked/poses/lantern-keeper-strike.webp" alt="">
+                  <img class="fighter-pose" data-pose="cast" src="grimatch-assets/inked/poses/lantern-keeper-cast.webp" alt="">
+                  <img class="fighter-pose" data-pose="hit" src="grimatch-assets/inked/poses/lantern-keeper-hit.webp" alt="">
+                </div>
+                <div class="fighter fighter-enemy" id="enemy-actor">
+                  <img class="fighter-idle" alt="" width="256" height="256" id="enemy-portrait">
+                  <img class="fighter-pose" data-pose="strike" alt="">
+                  <img class="fighter-pose" data-pose="cast" alt="">
+                  <img class="fighter-pose" data-pose="hit" alt="">
+                </div>
+                <span class="combat-effect" id="combat-effect"></span>
+              </div>
+              <div class="enemy-status">
+                <div class="meter enemy-health">
+                  <span><span id="enemy-phase"></span><strong id="enemy-health-text"></strong></span>
+                  <progress id="enemy-health" aria-label="Enemy health"></progress>
+                </div>
+                <div class="intent">
+                  <span class="intent-label">Next attack</span>
+                  <strong id="intent"></strong>
+                  <span id="intent-detail"></span>
+                </div>
+              </div>
+            </div>
+            <div class="board-frame">
+              <div class="board" id="board" role="group" aria-label="Match board"></div>
+              <div id="board-effects" aria-hidden="true"></div>
+            </div>
           </div>
           <div class="match-status card">
             <p id="feedback" role="status" aria-atomic="true">Swap adjacent tiles to make a match.</p>
             <button id="hint">Hint</button>
           </div>
         </div>
-        <div class="enemy-rail">
-          <div class="arena card">
-            <div class="foe-visual">
-              <img class="enemy-portrait" alt="" width="256" height="256" id="enemy-portrait">
-            </div>
-            <div class="enemy-status">
-              <div class="meter enemy-health">
-                <span><span id="enemy-phase"></span><strong id="enemy-health-text"></strong></span>
-                <progress id="enemy-health" aria-label="Enemy health"></progress>
-              </div>
-              <div class="intent">
-                <span class="intent-label">Next attack</span>
-                <strong id="intent"></strong>
-                <span id="intent-detail"></span>
-              </div>
-            </div>
-          </div>
-          <aside class="combat-extras" aria-label="Combat reference">
-            <section class="tile-guide card" aria-labelledby="tile-guide-title">
-              <h2 class="rail-heading" id="tile-guide-title">Tile effects</h2>
-              <ul>
-                <li><img src="grimatch-assets/sword.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Sword</strong>Physical damage</span></li>
-                <li><img src="grimatch-assets/magic.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Magic</strong>Magical damage</span></li>
-                <li><img src="grimatch-assets/shield.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Shield</strong>Gain armor</span></li>
-                <li><img src="grimatch-assets/food.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Food</strong>Restore health</span></li>
-                <li><img src="grimatch-assets/gold.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Gold</strong>Collect gold</span></li>
-              </ul>
-            </section>
-            <details class="combat-log card"><summary>Combat log</summary><ol id="combat-log"></ol></details>
-          </aside>
-        </div>
+        <aside class="combat-extras" aria-label="Combat reference">
+          <section class="tile-guide card" aria-labelledby="tile-guide-title">
+            <h2 class="rail-heading" id="tile-guide-title">Tile effects</h2>
+            <ul>
+              <li><img src="grimatch-assets/inked/sword.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Sword</strong>Physical damage</span></li>
+              <li><img src="grimatch-assets/inked/magic.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Magic</strong>Magical damage</span></li>
+              <li><img src="grimatch-assets/inked/shield.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Shield</strong>Gain armor</span></li>
+              <li><img src="grimatch-assets/inked/food.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Food</strong>Restore health</span></li>
+              <li><img src="grimatch-assets/inked/gold.webp" alt="" loading="lazy" width="28" height="28"><span><strong>Gold</strong>Collect gold</span></li>
+            </ul>
+          </section>
+          <details class="combat-log card"><summary>Combat log</summary><ol id="combat-log"></ol></details>
+        </aside>
       </section>
     </section>
   </main>
