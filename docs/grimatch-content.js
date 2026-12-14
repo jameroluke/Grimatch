@@ -48,8 +48,8 @@
       reward: "Health and lantern energy", danger: "Safe",
     },
     merchant: {
-      type: "merchant", title: "Lost Merchant", description: "Trade expedition gold for supplies.",
-      reward: "Healing and lantern energy", danger: "Costs gold",
+      type: "merchant", title: "Lost Merchant", description: "Trade expedition gold for relics, equipment, and supplies.",
+      reward: "Relics, gear, and supplies", danger: "Costs gold",
     },
     boss: {
       type: "boss", title: "Boss Gate", description: "A powerful guardian blocks the final floor.",
@@ -163,8 +163,8 @@
       ],
     });
 
-  function equipment(id, name, category, description, accent, modifiers) {
-    return { id, name, category, description, accent, icon: asset(id), modifiers };
+  function equipment(id, name, category, description, accent, modifiers, icon = id) {
+    return { id, name, category, description, accent, icon: asset(icon), modifiers };
   }
 
   const gear = [
@@ -176,6 +176,17 @@
       "#ffa633", { maximumLanternBonus: 20, lanternDrainMultiplier: 0.8 }),
     equipment("gilded-charm", "Gilded Charm", "charm", "Increases gold rewards by 15% and combo time by 10%.",
       "#ffc738", { goldMultiplier: 1.15, comboTimeMultiplier: 1.1 }),
+  ];
+
+  const merchantGear = [
+    { price: 30, item: equipment("ashforged-blade", "Ashforged Blade", "weapon", "Increases Sword damage by 35%.",
+      "#e6594d", { swordDamageMultiplier: 1.35 }, "warden-blade") },
+    { price: 35, item: equipment("ossuary-plate", "Ossuary Plate", "armor", "Adds 30 maximum health and 9 armor at the start of each fight. Reduces incoming damage by 12%.",
+      "#66b8ff", { maximumHealthBonus: 30, startingArmor: 9, incomingDamageMultiplier: 0.88 }, "boneplate") },
+    { price: 30, item: equipment("everbright-lantern", "Everbright Lantern", "lantern", "Adds 40 lantern capacity and slows lantern drain by 40%.",
+      "#ffa633", { maximumLanternBonus: 40, lanternDrainMultiplier: 0.6 }, "ember-lantern") },
+    { price: 25, item: equipment("gilded-talisman", "Gilded Talisman", "charm", "Increases gold rewards by 30% and combo time by 20%.",
+      "#ffc738", { goldMultiplier: 1.3, comboTimeMultiplier: 1.2 }, "gilded-charm") },
   ];
 
   const rarityColors = { common: "#73e694", uncommon: "#66b8ff", rare: "#bf73ff", cursed: "#ff5247" };
@@ -416,15 +427,34 @@
     return modifiers;
   }
 
-  function relicChoices(stacks, random = Math.random) {
-    const eligible = relics.filter(relic => (stacks[relic.id] || 0) < relic.maximumStacks);
-    if (eligible.length < 3) return [];
+  function eligibleRelics(stacks) {
+    return relics.filter(relic => (stacks[relic.id] || 0) < relic.maximumStacks);
+  }
+
+  function drawItems(items, count, random) {
+    const pool = [...items];
     const choices = [];
-    for (let index = 0; index < 3; index++) {
-      const choice = Math.floor(random() * eligible.length);
-      choices.push(eligible.splice(choice, 1)[0]);
+    while (pool.length && choices.length < count) {
+      const choice = Math.floor(random() * pool.length);
+      choices.push(pool.splice(choice, 1)[0]);
     }
     return choices;
+  }
+
+  function relicChoices(stacks, random = Math.random) {
+    const eligible = eligibleRelics(stacks);
+    return eligible.length >= 3 ? drawItems(eligible, 3, random) : [];
+  }
+
+  function merchantStock(equipped, stacks, random = Math.random) {
+    const prices = { common: 20, uncommon: 25, rare: 35, cursed: 20 };
+    const eligibleGear = merchantGear.filter(({ item }) => !equipped.some(gear => gear.id === item.id));
+    return [
+      ...drawItems(eligibleRelics(stacks), 2, random).map(item => ({ kind: "relic", item, price: prices[item.rarity] })),
+      ...drawItems(eligibleGear, 2, random).map(offer => ({ kind: "gear", ...offer })),
+      { kind: "supplies", price: expedition.merchantCost, item: { id: "travel-supplies", name: "Travel Supplies", icon: asset("inked/food"),
+        description: `Restores health and up to ${expedition.merchantLanternRestore} lantern energy.` } },
+    ];
   }
 
   function appliedTime(seconds, { time, timeGainMultiplier = 1 }) {
@@ -477,6 +507,6 @@
 
   globalThis.GrimatchContent = {
     expedition, rooms, enemies, boss, gear, relics, bossReward, routeFor, createRouteMap, encounterFor,
-    createEnemy, buildModifiers, relicChoices, resolveRoom, combatReward, comboTime, round,
+    createEnemy, buildModifiers, relicChoices, merchantStock, resolveRoom, combatReward, comboTime, round,
   };
 })();

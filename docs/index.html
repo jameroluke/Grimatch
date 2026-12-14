@@ -58,7 +58,7 @@
           <h1 id="location" tabindex="-1">Choose Your Route</h1>
         </div>
         <div class="run-controls">
-          <span class="run-time"><span>Time left</span><strong id="time"></strong></span>
+          <span class="run-time"><span id="time-label">Time left</span><strong id="time"></strong></span>
           <button id="pause" aria-label="Pause expedition"><span aria-hidden="true" class="pause-icon"></span>Pause</button>
         </div>
       </header>
@@ -82,6 +82,14 @@
             <span><img src="grimatch-assets/inked/shield.webp" alt="" width="20" height="20">Armor <strong id="armor"></strong></span>
             <span><img src="grimatch-assets/inked/gold.webp" alt="" width="20" height="20">Gold <strong id="gold"></strong></span>
           </div>
+          <section id="equipped-relics" class="equipped-relics" aria-labelledby="equipped-relics-title" hidden>
+            <h2 id="equipped-relics-title">Equipped Relics</h2>
+            <ul id="equipped-relic-list"></ul>
+            <div id="relic-preview" class="relic-preview" aria-hidden="true" hidden>
+              <strong></strong>
+              <p></p>
+            </div>
+          </section>
         </div>
         <div class="combo">
           <label for="combo">Combo</label>

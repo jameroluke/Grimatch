@@ -84,7 +84,7 @@ button {
 }
 button:disabled { opacity: .55; cursor: default; }
 button:active:not(:disabled) { transform: translateY(2px); }
-button:focus-visible, summary:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 @media (hover: hover) {
   button:hover:not(:disabled) { background-color: #514632; border-color: #998063; }
 }
@@ -253,6 +253,35 @@ progress::-moz-progress-bar { background: var(--fill, var(--accent)); border-rad
 .hud-stats span { display: flex; gap: .35rem; align-items: center; }
 .hud-stats img { object-fit: contain; }
 .hud-stats strong { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
+.equipped-relics { position: relative; margin-top: .55rem; padding-top: .48rem; border-top: 1px solid var(--edge); }
+.equipped-relics h2 { margin-bottom: .32rem; color: var(--accent); font-family: var(--display-font); font-size: 1rem; font-weight: 400; }
+.equipped-relics ul { display: flex; flex-wrap: wrap; gap: .3rem; padding: 0; list-style: none; }
+.equipped-relic { position: relative; width: 44px; height: 44px; padding: .25rem; background: var(--surface-inset); }
+.equipped-relic img { object-fit: contain; filter: drop-shadow(0 2px 1px #0e0b08); }
+.relic-stack {
+  position: absolute;
+  inset: auto 1px 1px auto;
+  padding: 0 .17rem;
+  border-radius: 3px;
+  background: var(--surface-inset);
+  color: var(--gold);
+  font-size: .79rem;
+  line-height: 1;
+}
+.relic-preview {
+  position: absolute;
+  z-index: 5;
+  inset: 100% 0 auto;
+  padding: .48rem .6rem;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface-inset);
+  color: var(--muted);
+  font-size: .92rem;
+  line-height: 1.2;
+  box-shadow: 0 4px 12px #0e0b0890;
+}
+.relic-preview strong { display: block; margin-bottom: .15rem; color: var(--ink); font-family: var(--display-font); font-size: 1rem; font-weight: 400; }
 
 .battle-chamber {
   overflow: hidden;
@@ -706,6 +735,25 @@ dialog::backdrop { background: #13100bce; }
 #panel-body label { display: flex; justify-content: space-between; align-items: center; gap: .65rem; min-height: 40px; color: var(--ink); }
 #panel-body input { accent-color: var(--accent); }
 #panel-body input[type="range"] { width: min(47%, 165px); }
+.debug-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+.debug-actions button { padding-inline: .55rem; }
+.debug-note { font-size: .9rem; line-height: 1.3; }
+.debug-status { color: var(--accent); }
+.debug-status:empty { display: none; }
+.debug-relic-picker { display: grid; gap: .38rem; padding-top: .55rem; border-top: 1px solid var(--edge); }
+#panel-body .debug-relic-picker label { min-height: 0; }
+.debug-relic-picker select {
+  width: 100%;
+  min-height: 44px;
+  padding: .35rem .5rem;
+  border: 1px solid var(--edge);
+  border-radius: 7px;
+  background: var(--surface-inset);
+  color: var(--ink);
+  font: inherit;
+}
+.debug-relic-picker select:disabled { opacity: .55; }
+.debug-relic-picker button { justify-self: end; }
 .lantern-intro-display {
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
@@ -742,6 +790,10 @@ dialog::backdrop { background: #13100bce; }
 .shop-offer p { margin-top: .18rem; font-size: .95rem; }
 .shop-status { color: var(--accent); }
 .shop-status:empty { display: none; }
+.merchant-stock, .merchant-section { display: grid; gap: .6rem; }
+.merchant-stock { gap: .85rem; }
+.merchant-stock.card { padding: .85rem; }
+.merchant-note { color: var(--muted); font-size: .95rem; }
 .shop-funding { display: grid; gap: .58rem; padding-top: .7rem; border-top: 1px solid var(--edge); }
 .shop-funding > p { line-height: 1.25; }
 .checkout-order { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: .65rem; }
