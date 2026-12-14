@@ -11,8 +11,18 @@
   }
 
   const { expedition, round } = content;
-  const inkedArtPath = "grimatch-assets/inked/";
+  const artPath = "grimatch-assets/";
+  const inkedArtPath = `${artPath}inked/`;
   const posesPath = `${inkedArtPath}poses/`;
+  const routeRooms = {
+    combat: { label: "Battle", icon: "inked/sword.webp" },
+    elite: { label: "Elite Hunt", icon: "inked/shield.webp" },
+    treasure: { label: "Treasury", icon: "inked/gold.webp" },
+    rest: { label: "Shrine", icon: "inked/lantern-upgrade.webp" },
+    merchant: { label: "Merchant", icon: "inked/food.webp" },
+    boss: { label: "Boss Gate", icon: "hollow-knight-crest.webp" },
+  };
+  const routeStates = { current: "Current room.", traveled: "Cleared room.", passed: "Passed branch.", upcoming: "Later floor." };
   const journey = get("journey");
   const boardElement = get("board");
   const boardEffects = get("board-effects");
@@ -26,6 +36,7 @@
   const panelClose = get("close-panel");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   const storageKey = "grimatch.web.v1";
+  const lanternIntroKey = "grimatch.web.lantern-intro.v1";
   const shopReserveKey = "grimatch.web.demo-gold.v1";
   const emptyShopReserve = Object.freeze({ gold: 0, potions: 0, lanternUpgrades: 0 });
   const goldPack = 50;
@@ -33,6 +44,8 @@
   const adGold = 15;
   const adSeconds = 8;
   const reviveLantern = 25;
+  const lampEnergy = 25;
+  const lanternStatus = { lit: "Burns in combat", low: "Low light · refill soon", out: "Darkness drains health" };
   const potionHealing = 25;
   const lanternUpgradeEnergy = 20;
   const shopItems = [
@@ -41,7 +54,9 @@
   ];
   const settings = { master: 0.8, music: 0.55, sfx: 0.8, motion: false, contrast: false };
   const discovered = new Set();
+  let lanternIntroSeen = false;
   try {
+    lanternIntroSeen = localStorage.getItem(lanternIntroKey) === "1";
     const saved = JSON.parse(localStorage.getItem(storageKey));
     Object.assign(settings, saved?.settings);
     if (Array.isArray(saved?.discovered)) saved.discovered.forEach(id => discovered.add(id));
@@ -163,6 +178,12 @@
   function updateHud() {
     meter("health", run.health, run.maxHealth);
     meter("lantern", run.lantern, run.maxLantern);
+    const light = run.lantern === 0 ? "out" : run.lantern <= run.maxLantern / 5 ? "low" : "lit";
+    const lantern = get("lantern-meter");
+    if (lantern.dataset.light !== light) {
+      lantern.dataset.light = light;
+      setText(get("lantern-status"), lanternStatus[light]);
+    }
     setText(get("armor"), run.armor);
     setText(get("gold"), run.gold);
     setText(get("time"), clock(run.time));
@@ -244,8 +265,10 @@
     startingExpedition = true;
     try {
       const { before: { gold, potions, lanternUpgrades } } = await changeShopReserve(() => emptyShopReserve);
+      const map = content.createRouteMap();
       run = {
         floor: 0, rooms: 0, enemies: 0, gold, potions, earned: 0, armor: 0,
+        map, route: [map[0][0]],
         time: expedition.startingTime, health: maxHealth, maxHealth,
         lantern: Math.min(maxLantern, 60 + modifiers.maximumLanternBonus), maxLantern,
         drainElapsed: 0, darknessElapsed: 0, relics, modifiers, discoveries: 0, lastSparkUsed: false,
@@ -270,21 +293,113 @@
 
   function showRoute(message) {
     run.phase = "route";
-    const floor = run.floor + 1;
-    showFrame("Choose Your Route", floor);
+    showFrame("Catacomb Map", run.floor + 1);
+    const layout = el("div", "route-layout");
+    const guide = el("aside", "route-guide");
+    if (run.floor >= expedition.minimumExtractionFloor) {
+      guide.append(button("Extract from Dungeon", () => finish("extracted"), "secondary"));
+    }
+    guide.append(routeLegend());
+    layout.append(renderRouteMap(), guide);
     journey.replaceChildren();
     if (message) journey.append(el("p", "intro", message));
-    const cards = el("div", "cards");
-    for (const room of content.routeFor(floor)) {
-      const card = button("", () => enterRoom(room), `room ${room.type}`);
-      card.append(el("span", "name", room.title), el("small", "", room.danger),
-        el("span", "reward", `${room.description} ${room.reward}.`));
-      cards.append(card);
+    journey.append(layout);
+    layout.querySelector("button.route-node")?.scrollIntoView({ block: "nearest" });
+  }
+
+  function mapPosition(node) {
+    const centered = !node.room || node.room.type === "boss";
+    return {
+      x: centered ? 50 : 50 + (node.column - 1) * 26 + (node.floor % 2 ? 3 : -3),
+      y: 92 - node.floor * 84 / expedition.maximumFloors,
+    };
+  }
+
+  function routeIcon(path) {
+    const image = el("img");
+    image.src = `${artPath}${path}`;
+    image.alt = "";
+    return image;
+  }
+
+  function routeLegend() {
+    const legend = el("section", "route-legend card");
+    const list = el("ul");
+    for (const [type, { label, icon }] of Object.entries(routeRooms)) {
+      const entry = el("li");
+      const text = el("div");
+      text.append(el("strong", "", label), el("span", "", content.rooms[type].reward));
+      entry.append(routeIcon(icon), text);
+      list.append(entry);
     }
-    journey.append(cards);
-    if (run.floor >= expedition.minimumExtractionFloor) {
-      journey.append(button("Extract from Dungeon", () => finish("extracted"), "secondary"));
+    legend.append(el("h2", "rail-heading", "Room Key"), list);
+    return legend;
+  }
+
+  function renderRouteMap() {
+    const current = run.route.at(-1);
+    const frame = el("section", "route-panel card");
+    const map = el("div", "route-map");
+    map.setAttribute("role", "group");
+    map.setAttribute("aria-label", "Catacomb route map");
+    const svgNamespace = "http://www.w3.org/2000/svg";
+    const paths = document.createElementNS(svgNamespace, "svg");
+    paths.setAttribute("viewBox", "0 0 100 100");
+    paths.setAttribute("preserveAspectRatio", "none");
+    paths.setAttribute("class", "route-paths");
+    paths.setAttribute("aria-hidden", "true");
+    const visiblePaths = [];
+    map.append(paths);
+
+    for (const level of run.map) {
+      if (level[0].floor) {
+        const floor = el("span", "route-floor", level[0].floor);
+        floor.style.top = `${mapPosition(level[0]).y}%`;
+        floor.setAttribute("aria-hidden", "true");
+        map.append(floor);
+      }
+
+      for (const node of level) {
+        const { x, y } = mapPosition(node);
+        const visited = run.route.indexOf(node);
+        const available = current.next.includes(node);
+        const type = node.room?.type || "entrance";
+        const art = routeRooms[type] || { label: "Entrance", icon: "inked/lantern-keeper.webp" };
+        const state = node === current ? "current" : available ? "available" : visited >= 0 ? "traveled"
+          : node.floor <= current.floor ? "passed" : "upcoming";
+        const marker = available ? button("", () => enterRoom(node), "route-node") : el("span", "route-node");
+        if (!available) marker.setAttribute("role", "img");
+        if (node === current) marker.setAttribute("aria-current", "location");
+        const label = node.room
+          ? `Floor ${node.floor}, ${node.room.title}. ${available ? `${node.room.danger}. ${node.room.reward}.` : routeStates[state]}`
+          : "Catacomb entrance";
+        marker.setAttribute("aria-label", label);
+        marker.title = label;
+        marker.dataset.room = type;
+        marker.dataset.state = state;
+        marker.style.setProperty("--node-x", `${x}%`);
+        marker.style.setProperty("--node-y", `${y}%`);
+        marker.append(routeIcon(art.icon));
+        if (available || node === current || type === "boss") {
+          marker.append(el("span", "route-node-label", node === current && node.room ? "You Are Here" : art.label));
+        }
+        map.append(marker);
+
+        for (const child of node.next) {
+          const next = mapPosition(child);
+          const middle = (y + next.y) / 2;
+          const path = document.createElementNS(svgNamespace, "path");
+          path.setAttribute("d", `M ${x} ${y} C ${x} ${middle}, ${next.x} ${middle}, ${next.x} ${next.y}`);
+          if (node === current) path.setAttribute("class", "available");
+          else if (visited >= 0 && run.route[visited + 1] === child) path.setAttribute("class", "traveled");
+          if (path.hasAttribute("class")) visiblePaths.push(path);
+          else paths.append(path);
+        }
+      }
     }
+    paths.append(...visiblePaths);
+    frame.append(el("p", "route-instruction", "Choose a lit room to continue."), map);
+    return frame;
   }
 
   function discover(relic) {
@@ -321,8 +436,11 @@
     journey.replaceChildren(el("p", "intro", message), cards);
   }
 
-  function enterRoom(room) {
-    run.floor++;
+  function enterRoom(node) {
+    if (run.phase !== "route" || menuOpen || panel.open || !run.route.at(-1).next.includes(node)) return;
+    const { room } = node;
+    run.route.push(node);
+    run.floor = node.floor;
     if (["combat", "elite", "boss"].includes(room.type)) {
       startCombat(content.encounterFor(room.type, run.floor));
       return;
@@ -536,6 +654,7 @@
     announce(hint || "Swap adjacent tiles to make a match.");
     renderBoard();
     updateCombat();
+    if (!lanternIntroSeen) showLanternIntro();
   }
 
   function heal(amount) {
@@ -709,7 +828,7 @@
     fight.locked = locked;
     boardElement.dataset.resolving = String(locked);
     boardElement.setAttribute("aria-busy", String(locked));
-    for (const id of ["pause", "hint", "help", "settings"]) get(id).disabled = locked;
+    for (const id of ["pause", "hint", "help", "settings", "lantern-help"]) get(id).disabled = locked;
   }
 
   function boardPitch() {
@@ -883,7 +1002,7 @@
         log(`${text}.`);
       }
       if (resolution.lanterns) {
-        const energy = Math.min(run.maxLantern - run.lantern, 25 * resolution.lanterns);
+        const energy = Math.min(run.maxLantern - run.lantern, lampEnergy * resolution.lanterns);
         run.lantern += energy;
         log(`Lantern restores ${energy} energy.`);
         if (energy) actions.set("lantern", false);
@@ -1087,13 +1206,65 @@
     get("panel-title").textContent = label;
     panelBody.replaceChildren(...children);
     panelBody.inert = false;
-    const back = ["pause-shop", "checkout", "pause-checkout"].includes(mode);
-    const closeLabel = mode === "rewarded-ad" ? "Skip Ad" : back ? "Back" : "Close";
+    const closeLabels = { "rewarded-ad": "Skip Ad", "lantern-intro": "Skip", "pause-shop": "Back", checkout: "Back", "pause-checkout": "Back" };
+    const closeLabel = closeLabels[mode] || "Close";
     panelClose.textContent = closeLabel;
     panelClose.setAttribute("aria-label", closeLabel === "Close" ? "Close dialog" : closeLabel);
     panelClose.disabled = false;
     if (!panel.open) panel.showModal();
     panelClose.focus();
+  }
+
+  function showLanternIntro() {
+    const display = el("div", "lantern-intro-display");
+    const image = el("img");
+    image.src = `${inkedArtPath}lantern-upgrade.webp`;
+    image.alt = "";
+    image.width = 48;
+    image.height = 48;
+    const reading = el("div", "meter lantern");
+    const label = el("span");
+    label.append("Lantern Energy", el("strong", "", `${run.lantern}/${run.maxLantern}`));
+    const gauge = el("progress");
+    gauge.max = run.maxLantern;
+    gauge.value = run.lantern;
+    gauge.setAttribute("aria-label", "Lantern energy at the start of combat");
+    reading.append(label, gauge);
+    display.append(image, reading);
+
+    const warning = el("p");
+    warning.append("Your lantern uses energy while you fight. ", el("strong", "", "At zero energy, darkness drains your health."));
+    const startFight = button("Start Fight", dismissLanternIntro, "primary");
+    showPanel("lantern-intro", "Keep Your Lantern Lit", display, warning,
+      el("p", "", `Match 4 Food tiles in a line to create a Lamp. Match the Lamp with Food to restore ${lampEnergy} energy. Lantern Shrines can refill it too.`),
+      el("p", "lantern-intro-tip", "Select the Lantern meter any time for the full guide."), startFight);
+    startFight.focus();
+  }
+
+  function dismissLanternIntro() {
+    lanternIntroSeen = true;
+    try {
+      localStorage.setItem(lanternIntroKey, "1");
+    } catch {
+      // Keep the tutorial dismissed for the current session when storage is unavailable.
+    }
+    panel.close();
+  }
+
+  function showLanternHelp() {
+    const rules = el("div", "lantern-rules");
+    const duringCombat = el("section");
+    duringCombat.append(el("h3", "", "While you fight"),
+      el("p", "", "Your lantern burns through energy as time passes in combat. The meter shows how much light you have left."));
+    const inDarkness = el("section");
+    inDarkness.append(el("h3", "", "When the light goes out"),
+      el("p", "", "At zero energy, darkness drains your health over time. Refill the lantern to stop the damage."));
+    const refill = el("section");
+    refill.append(el("h3", "", "How to refill it"),
+      el("p", "", `Match 4 Food tiles to create a Lamp. Then match the Lamp with Food to restore ${lampEnergy} energy.`),
+      el("p", "", "You can also visit a Lantern Shrine, buy supplies from a Lost Merchant, or get a Lantern Upgrade from the Shop in the pause menu."));
+    rules.append(duringCombat, inDarkness, refill);
+    showPanel("lantern-help", "Lantern Energy", rules);
   }
 
   function pause() {
@@ -1130,7 +1301,8 @@
 
   function closePanel() {
     if (panelClose.disabled) return;
-    if (rewardedAd) {
+    if (panelMode === "lantern-intro") dismissLanternIntro();
+    else if (rewardedAd) {
       if (!rewardedAd.remaining) return;
       const { onSkip } = rewardedAd;
       rewardedAd = undefined;
@@ -1342,12 +1514,14 @@
   bind(panelClose, closePanel);
   bind(get("shop"), () => showShop());
   bind(get("hint"), showHint);
+  bind(get("lantern-help"), showLanternHelp);
   bind(get("settings"), () => showSettings());
   bind(get("help"), () => showPanel("help", "How to Play",
     el("p", "", "Tap two adjacent tiles or drag a tile toward its neighbor. Match three or more in a line. A successful swap advances the enemy’s attack."),
     el("p", "", "Sword and Magic deal damage. Shield adds armor, Food restores health, and Gold fills your purse."),
     el("p", "", "Large matches can create Bomb, Bolt, or Lamp tiles. Match them again to clear tiles or restore lantern energy."),
-    el("p", "", "Choose rooms to recover, collect relics, or fight. Extract after clearing two floors, or descend to face the Hollow Knight."),
+    el("p", "", "Lantern energy drains during combat. At zero, darkness damages you. Select the Lantern meter for refill tips."),
+    el("p", "", "Choose a lit room on the map to recover, collect relics, or fight. Extract after clearing two floors, or descend to face the Hollow Knight."),
     el("p", "", "On a keyboard, use the arrow keys to move between tiles and Enter or Space to select. Use Escape to pause.")));
   bind(get("equipment"), () => showPanel("equipment", "Equipment",
     ...content.gear.map(item => catalogItem(item, title(item.category)))));

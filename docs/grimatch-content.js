@@ -223,6 +223,35 @@
     return [rooms.combat, support, third];
   }
 
+  function createRouteMap(random = Math.random) {
+    const levels = [[{ floor: 0, column: 1, room: null, next: [] }]];
+    for (let floor = 1; floor <= expedition.maximumFloors; floor++) {
+      const options = routeFor(floor, random);
+      for (let index = options.length - 1; index > 0; index--) {
+        const other = Math.floor(random() * (index + 1));
+        [options[index], options[other]] = [options[other], options[index]];
+      }
+      levels.push(options.map((room, column) => ({ floor, column, room, next: [] })));
+    }
+
+    const firstDirection = random() < 0.5 ? -1 : 1;
+    for (let floor = 0; floor < levels.length - 1; floor++) {
+      const current = levels[floor];
+      const next = levels[floor + 1];
+      const direction = floor % 2 ? firstDirection : -firstDirection;
+      for (const node of current) {
+        if (current.length === 1 || next.length === 1) {
+          node.next = next;
+        } else {
+          node.next.push(next[node.column]);
+          const branch = next[node.column + direction];
+          if (branch) node.next.push(branch);
+        }
+      }
+    }
+    return levels;
+  }
+
   function encounterFor(type, floor, random = Math.random) {
     const tier = Math.floor((floor - 1) / 3);
     if (type === "boss") return { type, floor, enemy: boss, tier: tier + 1 };
@@ -447,7 +476,7 @@
   }
 
   globalThis.GrimatchContent = {
-    expedition, rooms, enemies, boss, gear, relics, bossReward, routeFor, encounterFor,
+    expedition, rooms, enemies, boss, gear, relics, bossReward, routeFor, createRouteMap, encounterFor,
     createEnemy, buildModifiers, relicChoices, resolveRoom, combatReward, comboTime, round,
   };
 })();

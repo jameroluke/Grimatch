@@ -15,3 +15,4 @@
 - For browser UI references, carry over the layout and feedback patterns. Verify the focal board, companion panels, and motion on wide and portrait viewports while preserving Grimatch’s art and controls.
 - Connect each rewarded ad directly to its promised outcome. Verify that a revive resumes the same expedition and that skipping leaves the defeat screen available.
 - Use the requested Shop label consistently in the browser menu, pause menu, dialog title, and expedition message. When the user requests release-style copy, check the Shop, checkout, ad titles, and confirmation messages for test wording.
+- Explain survival resources at their HUD meters. Show when they drain, what happens at zero, and how players can refill them.

@@ -6,7 +6,8 @@
   <meta name="theme-color" content="#211e18">
   <meta name="description" content="Match tiles, fight dungeon creatures, and keep your lantern burning in Grimatch: The Last Lantern.">
   <title>Grimatch · The Last Lantern</title>
-  <link rel="icon" href="grimatch-assets/inked/gold.webp" type="image/webp">
+  <link rel="icon" href="grimatch-assets/inked/grimatch-icon-64.png" type="image/png" sizes="64x64">
+  <link rel="apple-touch-icon" href="grimatch-assets/inked/grimatch-icon.png">
   <link rel="stylesheet" href="grimatch.css">
   <script defer src="grimatch-content.js"></script>
   <script defer src="grimatch-board.js"></script>
@@ -17,7 +18,7 @@
   <header class="masthead">
     <div class="masthead-inner">
       <div class="brand">
-        <span class="brand-emblem"><img src="grimatch-assets/inked/gold.webp" alt="" width="30" height="30"></span>
+        <span class="brand-emblem"><img src="grimatch-assets/inked/grimatch-icon-64.png" alt="" width="64" height="64"></span>
         <div class="brand-name"><strong>Grimatch</strong><span>The Last Lantern</span></div>
       </div>
       <nav class="masthead-actions" aria-label="Game controls">
@@ -70,9 +71,11 @@
               <span>Health <strong id="health-text"></strong></span>
               <progress id="health" aria-label="Health"></progress>
             </div>
-            <div class="meter lantern">
-              <span>Lantern <strong id="lantern-text"></strong></span>
+            <div class="meter lantern" id="lantern-meter">
+              <span><span class="lantern-label">Lantern <span class="lantern-help-mark" aria-hidden="true">?</span></span><strong id="lantern-text"></strong></span>
               <progress id="lantern" aria-label="Lantern energy"></progress>
+              <p class="lantern-status" id="lantern-status" role="status">Burns in combat</p>
+              <button class="lantern-help" id="lantern-help" type="button" aria-label="How lantern energy works" aria-describedby="lantern-status" aria-haspopup="dialog"></button>
             </div>
           </div>
           <div class="hud-stats">
