@@ -57,8 +57,8 @@ body {
   display: flex;
   flex-direction: column;
   background:
-    linear-gradient(#191811d9, #181714fa),
-    url("grimatch-assets/inked/ossuary.webp") center / cover no-repeat;
+    linear-gradient(#151412b8, #181714e8),
+    var(--scene, url("grimatch-assets/inked/ossuary.webp")) center / cover no-repeat;
   background-attachment: fixed;
 }
 h1, h2, h3, p, ul, ol { margin: 0; }
@@ -177,13 +177,15 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .menu-links { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 .title-art {
   position: relative;
+  overflow: hidden;
   background: url("grimatch-assets/inked/ossuary.webp") center bottom / cover;
 }
 .title-art::before {
   position: absolute;
   inset: 0;
   content: "";
-  background: radial-gradient(ellipse at 57% 65%, #e8a35554, transparent 64%);
+  background: radial-gradient(ellipse at 57% 65%, #e8a35575, transparent 64%);
+  animation: lantern-light 3.8s ease-in-out infinite alternate;
 }
 .title-art::after {
   position: absolute;
@@ -203,8 +205,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   display: grid;
   gap: .65rem;
 }
-.expedition[data-chapter="briar-vault"] { --map-top: #252f20ec; --map-bottom: #362e26e8; --chapter-glow: #99ac5e52; }
-.expedition[data-chapter="ember-sepulcher"] { --map-top: #322521ec; --map-bottom: #382521e8; --chapter-glow: #ec805551; }
+.expedition[data-chapter="briar-vault"] { --map-top: #152318cf; --map-bottom: #25281cd6; --chapter-glow: #99ac5e52; }
+.expedition[data-chapter="ember-sepulcher"] { --map-top: #322521c9; --map-bottom: #382521d6; --chapter-glow: #ec805551; }
 .run-header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
 .location { min-width: 0; }
 .location h1 { font-family: var(--display-font); font-size: clamp(1.55rem, 5.2vw, 2.65rem); font-weight: 400; line-height: 1.04; text-shadow: 0 2px #0e0c09; }
@@ -292,16 +294,79 @@ progress::-moz-progress-bar { background: var(--fill, var(--accent)); border-rad
   background: var(--surface-inset);
   box-shadow: 0 16px 32px #080605b5, 0 0 0 3px #110e0a;
 }
+body:has(#expedition[data-scene="catacombs"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/catacombs.jpg"); }
+body:has(#expedition[data-scene="briar-vault"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/briar-vault.jpg"); }
+body:has(#expedition[data-scene="ember-sepulcher"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/ember-sepulcher.jpg"); }
+body:has(#expedition[data-scene="hollow-knight"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/hollow-knight.jpg"); }
+body:has(#expedition[data-scene="thorn-matriarch"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/thorn-matriarch.jpg"); }
+body:has(#expedition[data-scene="ashen-bellkeeper"]:not([hidden])) { --scene: url("grimatch-assets/inked/scenes/ashen-bellkeeper.jpg"); }
+.expedition[data-scene="hollow-knight"] {
+  --mote: #e8c2ff;
+  --haze: #b272ff56;
+}
+.expedition[data-scene="thorn-matriarch"] {
+  --mote: #ff89ad;
+  --haze: #d421594a;
+  --chapter-glow: #eb236038;
+}
 .combat-stage {
   position: relative;
   isolation: isolate;
   container-type: inline-size;
   overflow: hidden;
-  height: clamp(105px, 30vw, 142px);
+  aspect-ratio: 3.3;
+  min-height: 105px;
   background:
     radial-gradient(ellipse at 28% 68%, #ffb45745, transparent 36%),
     radial-gradient(ellipse at 72% 70%, var(--chapter-glow, #74956d38), transparent 56%),
-    url("grimatch-assets/inked/ossuary.webp") center bottom / cover #231e22;
+    var(--scene) center bottom / cover #231e22;
+}
+.expedition[data-chapter="briar-vault"] {
+  --mote: #d1ff85;
+  --haze: #82cc5361;
+  --drift: 9s;
+}
+.expedition[data-chapter="ember-sepulcher"] {
+  --mote: #ffae54;
+  --haze: #ff502480;
+  --drift: 3.6s;
+}
+.combat-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse at 24% 75%, #ffc55e73, transparent 42%),
+    radial-gradient(ellipse at 76% 76%, var(--haze, #65ccff61), transparent 60%);
+  animation: lantern-light 2.7s ease-in-out infinite alternate;
+}
+.combat-stage::after, .route-map::after, .title-motes {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  inset: 0;
+  color: var(--mote, #ffe5a1);
+  background:
+    radial-gradient(circle, currentColor 1px, transparent 2px) 0 0 / 119px 87px,
+    radial-gradient(circle, currentColor .6px, transparent 1.6px) 43px 0 / 83px 109px,
+    radial-gradient(circle, currentColor 1px, transparent 3px) 0 0 / 197px 151px;
+  mask-image: linear-gradient(transparent, black 35%, black 70%, transparent);
+  opacity: .75;
+  animation: rising-motes var(--drift, 6s) linear infinite;
+}
+.route-map::after { z-index: -1; opacity: .38; }
+body:has(#panel[open]) :is(.combat-stage, .route-map, .title-art)::before,
+body:has(#panel[open]) :is(.combat-stage, .route-map)::after,
+body:has(#panel[open]) .title-motes { animation-play-state: paused; }
+@keyframes lantern-light {
+  0% { opacity: .36; }
+  42% { opacity: .9; }
+  58% { opacity: .62; }
+  100% { opacity: 1; }
+}
+@keyframes rising-motes {
+  50% { background-position: 10px -43.5px, 35px -54.5px, 14px -75.5px; }
+  100% { background-position: 0 -87px, 43px -109px, 0 -151px; }
 }
 .fighter {
   position: absolute;
@@ -483,6 +548,33 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   user-select: none;
 }
 .board[data-resolving="true"] .tile { cursor: default; }
+.combat-consumables { padding: .45rem; border-top: 1px solid var(--edge); background: var(--surface); }
+.consumable-items { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .32rem; }
+.consumable-control {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: .22rem;
+  padding: .3rem;
+  font-size: clamp(.78rem, 3.25vw, .96rem);
+  text-align: start;
+}
+.consumable-icon { object-fit: contain; filter: drop-shadow(0 2px 1px #0e0b08); }
+.consumable-name { overflow-wrap: anywhere; }
+.consumable-count { color: var(--gold); }
+.expedition-potion .consumable-control {
+  width: 100%;
+  margin-top: .35rem;
+  border-color: #ae6155;
+  background: linear-gradient(#633832, #382222);
+}
+.potion-status { margin-top: .25rem; color: var(--accent); font-size: .92rem; }
+.potion-status:empty { display: none; }
+.combat-consumables button[aria-pressed="true"] { border-color: var(--gold); background: #57412d; }
+.consumable-targeting { display: grid; gap: .3rem; margin-top: .38rem; color: var(--accent); font-size: .92rem; }
+.consumable-target-actions { display: flex; justify-content: space-between; gap: .3rem; }
+.consumable-target-actions > div { display: flex; gap: .3rem; }
+.consumable-target-actions > button { margin-left: auto; }
+.consumable-target-actions button { padding-block: .3rem; }
 .tile {
   position: relative;
   min-width: 0;
@@ -537,6 +629,7 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   box-shadow: inset 0 0 12px #ffdda349, 0 0 12px #efc56d63;
 }
 .tile.hinted { outline: 2px dashed #fff1ad; outline-offset: -4px; animation: tile-hint 850ms ease-in-out infinite alternate; }
+.tile.consumable-targeted { z-index: 1; outline: 2px dashed #ffdf91; outline-offset: -4px; filter: brightness(1.3); }
 .tile[data-cursed="true"] { border-color: #ef98f9; }
 .tile[data-cursed="true"]::before { box-shadow: inset 0 0 0 1px #e384e5; }
 .tile[data-cursed="true"] .badge { color: #ffb5ff; }
@@ -608,8 +701,8 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   isolation: isolate;
   background:
     radial-gradient(ellipse at 50% 95%, var(--chapter-glow, #986f394c), transparent 60%),
-    linear-gradient(var(--map-top, #27261fec), var(--map-bottom, #342722e8)),
-    url("grimatch-assets/inked/ossuary.webp") center / cover;
+    linear-gradient(var(--map-top, #15242ac9), var(--map-bottom, #18242bd6)),
+    var(--scene) center / cover;
 }
 .route-map::before {
   position: absolute;
@@ -846,7 +939,6 @@ dialog::backdrop { background: #13100bce; }
   #combat { display: contents; }
   .board-wrap { grid-area: battlefield; }
   .combat-extras { grid-area: extras; }
-  .combat-stage { height: clamp(100px, 14svh, 148px); }
   .enemy-status { padding-inline: .82rem; }
   .expedition[data-phase="combat"] .hud-body { padding: .78rem; }
   .expedition[data-phase="combat"] .hud-body > .rail-heading { display: block; margin-bottom: .65rem; }
@@ -897,6 +989,15 @@ dialog::backdrop { background: #13100bce; }
   .enemy-status { padding: .4rem .53rem; }
   .intent { padding-inline-start: .48rem; }
   .board { --tile-gap: 3px; }
+  .consumable-items .consumable-control {
+    grid-template-columns: 22px auto;
+    justify-content: center;
+    text-align: center;
+  }
+  .consumable-items .consumable-name {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
 }
 
 @media (max-width: 420px) {

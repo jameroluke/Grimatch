@@ -109,6 +109,31 @@
     return null;
   }
 
+  function targetPositions(board, pattern, position, direction = "row") {
+    if (!contains(position) || !board[position]) return [];
+    const row = rowOf(position);
+    const column = columnOf(position);
+    if (pattern === "line") {
+      return direction === "column"
+        ? Array.from({ length: height }, (_, y) => indexOf(column, y))
+        : Array.from({ length: width }, (_, x) => indexOf(x, row));
+    }
+    if (pattern === "kind") {
+      const category = board[position].category;
+      return board.flatMap((tile, index) => tile?.category === category ? [index] : []);
+    }
+    if (pattern === "square") {
+      const positions = [];
+      for (let y = Math.max(0, row - 1); y <= Math.min(height - 1, row + 1); y++) {
+        for (let x = Math.max(0, column - 1); x <= Math.min(width - 1, column + 1); x++) {
+          positions.push(indexOf(x, y));
+        }
+      }
+      return positions;
+    }
+    return [];
+  }
+
   function resolve(board, matches, first, second, { random = Math.random, arcaneChance = 0 } = {}) {
     const protectedPositions = new Set();
     const created = [];
@@ -128,6 +153,10 @@
       created.push({ position, special, direction });
     }
 
+    return { ...resolveClear(board, matches.flatMap(match => match.positions), protectedPositions), created };
+  }
+
+  function resolveClear(board, targets, protectedPositions = new Set()) {
     const positions = new Set();
     const queue = [];
     function mark(position) {
@@ -136,36 +165,24 @@
       if (board[position]?.special) queue.push(position);
     }
 
-    for (const match of matches) {
-      for (const position of match.positions) mark(position);
-    }
+    for (const position of targets) mark(position);
 
     const activations = [];
     let lanterns = 0;
     while (activations.length < queue.length && activations.length < activationLimit) {
       const position = queue[activations.length];
       const { special, direction } = board[position];
-      const column = columnOf(position);
-      const row = rowOf(position);
       activations.push({ position, special, direction });
       if (special === "bomb") {
-        for (let y = Math.max(0, row - 1); y <= Math.min(height - 1, row + 1); y++) {
-          for (let x = Math.max(0, column - 1); x <= Math.min(width - 1, column + 1); x++) {
-            mark(indexOf(x, y));
-          }
-        }
+        for (const target of targetPositions(board, "square", position)) mark(target);
       } else if (special === "lightning") {
-        if (direction === "column") {
-          for (let y = 0; y < height; y++) mark(indexOf(column, y));
-        } else {
-          for (let x = 0; x < width; x++) mark(indexOf(x, row));
-        }
+        for (const target of targetPositions(board, "line", position, direction)) mark(target);
       } else if (special === "lantern") {
         lanterns++;
       }
     }
 
-    return { positions, created, activations, lanterns, safetyLimitReached: activations.length < queue.length };
+    return { positions, created: [], activations, lanterns, safetyLimitReached: activations.length < queue.length };
   }
 
   function refill(board, positions, random = Math.random) {
@@ -198,6 +215,6 @@
   }
 
   globalThis.GrimatchBoard = Object.freeze({
-    width, height, categories, generate, findMatches, adjacent, swap, validMove, resolve, refill, curse
+    width, height, categories, generate, findMatches, adjacent, swap, validMove, targetPositions, resolve, resolveClear, refill, curse
   });
 })();

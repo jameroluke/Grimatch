@@ -16,3 +16,5 @@
 - Connect each rewarded ad directly to its promised outcome. Verify that a revive resumes the same expedition and that skipping leaves the defeat screen available.
 - Use the requested Shop label consistently in the browser menu, pause menu, dialog title, and expedition message. When the user requests release-style copy, check the Shop, checkout, ad titles, and confirmation messages for test wording.
 - Explain survival resources at their HUD meters. Show when they drain, what happens at zero, and how players can refill them.
+- Put usable expedition consumables on the game screen. Keep combat items near the board and make recovery supplies accessible during exploration.
+- Group healing supplies with Health in every phase. Reserve the board controls for items that target tiles.

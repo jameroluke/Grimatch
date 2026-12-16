@@ -48,7 +48,7 @@
           <noscript><p class="notice">Grimatch needs JavaScript to play.</p></noscript>
         </div>
       </div>
-      <div class="title-art" aria-hidden="true"></div>
+      <div class="title-art" aria-hidden="true"><span class="title-motes"></span></div>
     </section>
 
     <section class="expedition" id="expedition" aria-label="Expedition" hidden>
@@ -70,6 +70,7 @@
             <div class="meter health">
               <span>Health <strong id="health-text"></strong></span>
               <progress id="health" aria-label="Health"></progress>
+              <div id="expedition-potion" class="expedition-potion"></div>
             </div>
             <div class="meter lantern" id="lantern-meter">
               <span><span class="lantern-label">Lantern <span class="lantern-help-mark" aria-hidden="true">?</span></span><strong id="lantern-text"></strong></span>
@@ -82,6 +83,7 @@
             <span><img src="grimatch-assets/inked/shield.webp" alt="" width="20" height="20">Armor <strong id="armor"></strong></span>
             <span><img src="grimatch-assets/inked/gold.webp" alt="" width="20" height="20">Gold <strong id="gold"></strong></span>
           </div>
+          <p id="potion-status" class="potion-status" role="status"></p>
           <section id="equipped-relics" class="equipped-relics" aria-labelledby="equipped-relics-title" hidden>
             <h2 id="equipped-relics-title">Equipped Relics</h2>
             <ul id="equipped-relic-list"></ul>
@@ -131,6 +133,19 @@
                 </div>
               </div>
             </div>
+            <section class="combat-consumables" id="combat-consumables" aria-label="Combat consumables" hidden>
+              <div class="consumable-items" id="consumable-items"></div>
+              <div class="consumable-targeting" id="consumable-targeting" hidden>
+                <p id="consumable-target-hint" role="status"></p>
+                <div class="consumable-target-actions">
+                  <div id="consumable-directions" role="group" aria-label="Line direction" hidden>
+                    <button type="button" id="consumable-row" aria-pressed="true">Row</button>
+                    <button type="button" id="consumable-column" aria-pressed="false">Column</button>
+                  </div>
+                  <button type="button" id="cancel-consumable">Cancel</button>
+                </div>
+              </div>
+            </section>
             <div class="board-frame">
               <div class="board" id="board" role="group" aria-label="Match board"></div>
               <div id="board-effects" aria-hidden="true"></div>

@@ -55,6 +55,24 @@
     },
   };
 
+  const consumables = [
+    { key: "riftRunes", name: "Rift Rune", price: 25, pattern: "line", icon: "rift-rune.png",
+      description: "Clear a full row or column.", targetHint: "Choose a direction, then select a tile." },
+    { key: "blastCharges", name: "Blast Charge", price: 35, pattern: "square", icon: "blast-charge.png",
+      description: "Clear a 3×3 square around a tile.", targetHint: "Select the center of the blast." },
+    { key: "echoSigils", name: "Echo Sigil", price: 95, pattern: "kind", icon: "echo-sigil.png",
+      description: "Clear every tile of one type and trigger that type’s effect.", targetHint: "Select a tile to use the effect of its type." },
+  ];
+
+  function consumableDrop(type, random = Math.random) {
+    const chance = type === "boss" ? 0.5 : type === "elite" ? 0.35 : 0.18;
+    if (random() >= chance) return null;
+    const roll = random();
+    if (roll < 0.5) return consumables[0];
+    if (roll < 0.92) return consumables[1];
+    return consumables[2];
+  }
+
   function asset(id) {
     return `grimatch-assets/${id}.webp`;
   }
@@ -610,7 +628,7 @@
   }
 
   globalThis.GrimatchContent = {
-    expedition, rooms, chapters, gear, relics, bossReward, createRouteMap, encounterFor,
+    expedition, rooms, chapters, gear, relics, bossReward, consumables, consumableDrop, createRouteMap, encounterFor,
     createEnemy, buildModifiers, relicChoices, merchantStock, resolveRoom, combatReward, comboTime, round,
   };
 })();
