@@ -10,7 +10,7 @@
     return;
   }
 
-  const { expedition, round } = content;
+  const { chapters, expedition, round } = content;
   const relicCatalog = [...content.relics, content.bossReward];
   const artPath = "grimatch-assets/";
   const inkedArtPath = `${artPath}inked/`;
@@ -24,6 +24,9 @@
     boss: { label: "Boss Gate", icon: "hollow-knight-crest.webp" },
   };
   const routeStates = { current: "Current room.", traveled: "Cleared room.", passed: "Passed branch.", upcoming: "Later floor." };
+  const mapFloorSpacing = 76;
+  const mapTopInset = 48;
+  const mapBottomInset = 57;
   const journey = get("journey");
   const boardElement = get("board");
   const boardEffects = get("board-effects");
@@ -296,7 +299,9 @@
     const screen = get("expedition");
     screen.hidden = false;
     screen.dataset.phase = run.phase;
-    get("floor").textContent = `Floor ${floor} / ${expedition.maximumFloors}`;
+    screen.dataset.chapter = run.chapter.id;
+    const chapterNumber = chapters.indexOf(run.chapter) + 1;
+    get("floor").textContent = `Chapter ${chapterNumber} · Floor ${floor} / ${run.chapter.floors}`;
     heading.textContent = label;
     get("combat").hidden = !fighting;
     journey.hidden = fighting;
@@ -305,7 +310,7 @@
     heading.focus({ preventScroll: true });
   }
 
-  async function start() {
+  async function start(destination) {
     if (startingExpedition) return;
     const relics = discovered.has(content.bossReward.id) ? { [content.bossReward.id]: 1 } : {};
     const gear = [...content.gear];
@@ -314,11 +319,12 @@
     const maxLantern = 100 + modifiers.maximumLanternBonus;
     startingExpedition = true;
     try {
-      const { before: { gold, potions, lanternUpgrades } } = await changeShopReserve(() => emptyShopReserve);
-      const map = content.createRouteMap();
+      const { gold, potions, lanternUpgrades } = destination
+        ? emptyShopReserve
+        : (await changeShopReserve(() => emptyShopReserve)).before;
       run = {
-        floor: 0, rooms: 0, enemies: 0, gold, potions, earned: 0, armor: 0,
-        map, route: [map[0][0]],
+        rooms: 0, enemies: 0, gold, potions, earned: 0,
+        chaptersCleared: new Set(), debug: Boolean(destination),
         time: expedition.startingTime, health: maxHealth, maxHealth,
         lantern: Math.min(maxLantern, 60 + modifiers.maximumLanternBonus), maxLantern,
         drainElapsed: 0, darknessElapsed: 0, gear, relics, modifiers, discoveries: 0, lastSparkUsed: false,
@@ -327,10 +333,19 @@
       renderEquippedRelics();
       const supplies = [gold && `${gold} gold`, potions && `${potions} healing ${potions === 1 ? "potion" : "potions"}`,
         lanternUpgrades && `+${lanternUpgrades * lanternUpgradeEnergy} lantern capacity`].filter(Boolean).join(" · ");
-      showRoute(supplies ? `Shop supplies · ${supplies}` : undefined);
+      enterChapter(destination ?? { chapter: chapters[0], message: supplies ? `Shop supplies · ${supplies}` : undefined });
     } finally {
       startingExpedition = false;
     }
+  }
+
+  function enterChapter({ chapter, boss = false, message }) {
+    const map = content.createRouteMap(chapter);
+    const firstRoom = boss ? map.at(-1)[0] : map[0][0];
+    Object.assign(run, { chapter, floor: firstRoom.floor, map, route: [firstRoom],
+      armor: 0, drainElapsed: 0, darknessElapsed: 0, fight: null, merchantStock: undefined });
+    if (boss) startCombat(content.encounterFor("boss", run.floor, chapter), { showTutorial: false });
+    else showRoute(message);
   }
 
   function showMenu() {
@@ -344,10 +359,10 @@
 
   function showRoute(message) {
     run.phase = "route";
-    showFrame("Catacomb Map", run.floor + 1);
+    showFrame(`${run.chapter.name} Map`, run.floor + 1);
     const layout = el("div", "route-layout");
     const guide = el("aside", "route-guide");
-    if (run.floor >= expedition.minimumExtractionFloor) {
+    if (run.rooms >= expedition.minimumExtractionFloor) {
       guide.append(button("Extract from Dungeon", () => finish("extracted"), "secondary"));
     }
     guide.append(routeLegend());
@@ -355,20 +370,22 @@
     journey.replaceChildren();
     if (message) journey.append(el("p", "intro", message));
     journey.append(layout);
-    layout.querySelector("button.route-node")?.scrollIntoView({ block: "nearest" });
+    const viewport = layout.querySelector(".route-viewport");
+    const nextRoom = viewport.querySelector("button.route-node");
+    if (nextRoom) viewport.scrollTop = nextRoom.offsetTop - viewport.clientHeight * 0.72;
   }
 
-  function mapPosition(node) {
+  function mapPosition(node, height) {
     const centered = !node.room || node.room.type === "boss";
     return {
-      x: centered ? 50 : 50 + (node.column - 1) * 26 + (node.floor % 2 ? 3 : -3),
-      y: 92 - node.floor * 84 / expedition.maximumFloors,
+      x: centered ? 53 : 20 + node.column * 22,
+      y: (height - mapBottomInset - node.floor * mapFloorSpacing) * 100 / height,
     };
   }
 
-  function routeIcon(path) {
+  function routeIcon(src) {
     const image = el("img");
-    image.src = `${artPath}${path}`;
+    image.src = src;
     image.alt = "";
     return image;
   }
@@ -380,7 +397,7 @@
       const entry = el("li");
       const text = el("div");
       text.append(el("strong", "", label), el("span", "", content.rooms[type].reward));
-      entry.append(routeIcon(icon), text);
+      entry.append(routeIcon(`${artPath}${icon}`), text);
       list.append(entry);
     }
     legend.append(el("h2", "rail-heading", "Room Key"), list);
@@ -390,9 +407,13 @@
   function renderRouteMap() {
     const current = run.route.at(-1);
     const frame = el("section", "route-panel card");
+    const viewport = el("div", "route-viewport");
+    viewport.tabIndex = 0;
+    viewport.setAttribute("role", "region");
+    viewport.setAttribute("aria-label", `${run.chapter.name} route map`);
+    const height = run.chapter.floors * mapFloorSpacing + mapTopInset + mapBottomInset;
     const map = el("div", "route-map");
-    map.setAttribute("role", "group");
-    map.setAttribute("aria-label", "Catacomb route map");
+    map.style.height = `${height}px`;
     const svgNamespace = "http://www.w3.org/2000/svg";
     const paths = document.createElementNS(svgNamespace, "svg");
     paths.setAttribute("viewBox", "0 0 100 100");
@@ -405,13 +426,13 @@
     for (const level of run.map) {
       if (level[0].floor) {
         const floor = el("span", "route-floor", level[0].floor);
-        floor.style.top = `${mapPosition(level[0]).y}%`;
+        floor.style.top = `${mapPosition(level[0], height).y}%`;
         floor.setAttribute("aria-hidden", "true");
         map.append(floor);
       }
 
       for (const node of level) {
-        const { x, y } = mapPosition(node);
+        const { x, y } = mapPosition(node, height);
         const visited = run.route.indexOf(node);
         const available = current.next.includes(node);
         const type = node.room?.type || "entrance";
@@ -423,21 +444,22 @@
         if (node === current) marker.setAttribute("aria-current", "location");
         const label = node.room
           ? `Floor ${node.floor}, ${node.room.title}. ${available ? `${node.room.danger}. ${node.room.reward}.` : routeStates[state]}`
-          : "Catacomb entrance";
+          : `${run.chapter.name} entrance`;
         marker.setAttribute("aria-label", label);
         marker.title = label;
         marker.dataset.room = type;
         marker.dataset.state = state;
         marker.style.setProperty("--node-x", `${x}%`);
         marker.style.setProperty("--node-y", `${y}%`);
-        marker.append(routeIcon(art.icon));
+        marker.append(routeIcon(type === "boss" ? run.chapter.boss.portrait : `${artPath}${art.icon}`));
         if (available || node === current || type === "boss") {
-          marker.append(el("span", "route-node-label", node === current && node.room ? "You Are Here" : art.label));
+          const caption = type === "boss" ? node.room.title : art.label;
+          marker.append(el("span", "route-node-label", node === current && node.room ? "You Are Here" : caption));
         }
         map.append(marker);
 
         for (const child of node.next) {
-          const next = mapPosition(child);
+          const next = mapPosition(child, height);
           const middle = (y + next.y) / 2;
           const path = document.createElementNS(svgNamespace, "path");
           path.setAttribute("d", `M ${x} ${y} C ${x} ${middle}, ${next.x} ${middle}, ${next.x} ${next.y}`);
@@ -449,12 +471,13 @@
       }
     }
     paths.append(...visiblePaths);
-    frame.append(el("p", "route-instruction", "Choose a lit room to continue."), map);
+    viewport.append(map);
+    frame.append(el("p", "route-instruction", "Choose a lit room. Scroll to scout the floors ahead."), viewport);
     return frame;
   }
 
   function discover(relic) {
-    if (discovered.has(relic.id)) return;
+    if (run.debug || discovered.has(relic.id)) return;
     discovered.add(relic.id);
     run.discoveries++;
     save();
@@ -512,7 +535,7 @@
     run.route.push(node);
     run.floor = node.floor;
     if (["combat", "elite", "boss"].includes(room.type)) {
-      startCombat(content.encounterFor(room.type, run.floor));
+      startCombat(content.encounterFor(room.type, run.floor, run.chapter));
       return;
     }
     if (room.type === "merchant") {
@@ -637,9 +660,8 @@
     run.enemies++;
     sound?.play("loot");
     if (plan.type === "boss") {
-      discover(content.bossReward);
       sound?.play("boss");
-      finish("victory", plan.enemy.victoryMessage);
+      completeChapter(plan.enemy, reward.message);
     } else if (plan.type === "elite") {
       showRelics(() => showRoute(reward.message), reward.message);
     } else {
@@ -647,9 +669,45 @@
     }
   }
 
+  function completeChapter(boss, rewardMessage) {
+    const unlockedCrest = !run.debug && boss === chapters[0].boss && !discovered.has(content.bossReward.id);
+    if (unlockedCrest) discover(content.bossReward);
+    run.chaptersCleared.add(run.chapter.id);
+    const next = chapters[chapters.indexOf(run.chapter) + 1];
+    if (!next) {
+      finish("victory", boss.victoryMessage);
+      return;
+    }
+
+    const health = heal(35);
+    const lantern = Math.min(45, run.maxLantern - run.lantern);
+    const time = Math.max(0, expedition.startingTime - run.time);
+    run.lantern += lantern;
+    run.time += time;
+    run.armor = run.drainElapsed = run.darknessElapsed = 0;
+    run.fight = null;
+    run.phase = "chapter-clear";
+    showFrame("Chapter Cleared", run.floor);
+
+    const rest = [health && `+${health} health`, lantern && `+${lantern} lantern energy`,
+      time && `+${Math.ceil(time)} seconds`].filter(Boolean).join(" · ");
+    const summary = el("section", "chapter-victory card");
+    summary.append(el("h2", "rail-heading", `${boss.name} Defeated`), el("p", "", boss.victoryMessage),
+      el("p", "", rewardMessage));
+    if (unlockedCrest) summary.append(el("p", "chapter-recovery", "Hollow Knight Crest unlocked for future expeditions."));
+    if (rest) summary.append(el("p", "chapter-recovery", rest));
+    journey.replaceChildren(summary, button(`Enter ${next.name}`, () => {
+      if (run.phase !== "chapter-clear" || panel.open) return;
+      enterChapter({ chapter: next });
+    }, "primary"), button("Extract from Dungeon", () => {
+      if (run.phase === "chapter-clear" && !panel.open) finish("extracted");
+    }, "secondary"));
+  }
+
   function finish(reason, message) {
+    const victory = run.chaptersCleared.size === chapters.length ? "Dungeon Conquered" : "Expedition Complete";
     const headings = { defeat: "The Keeper Has Fallen", timeout: "Time Ran Out",
-      extracted: "Expedition Extracted", victory: "Dungeon Conquered" };
+      extracted: "Expedition Extracted", victory };
     const fallenRun = reason === "defeat" && run.phase === "combat" && !run.fight.enemy.dead ? run : null;
     run.phase = "ended";
     showFrame(headings[reason], run.floor);
@@ -657,10 +715,10 @@
     const bossDefeat = run.fight?.plan.type === "boss" ? run.fight.plan.enemy.defeatMessage : "";
     const summary = message || (reason === "extracted" ? "You return from the dungeon." : bossDefeat);
     if (summary) result.append(el("p", "", summary));
-    if (reason === "victory") result.append(el("p", "", `Reward · ${content.bossReward.name}`));
     const stats = el("div", "result-stats");
     for (const [label, value] of [
-      ["Rooms cleared", run.rooms], ["Enemies defeated", run.enemies], ["Gold collected", run.earned],
+      ["Chapters cleared", `${run.chaptersCleared.size}/${chapters.length}`], ["Rooms cleared", run.rooms],
+      ["Enemies defeated", run.enemies], ["Gold collected", run.earned],
       ["Gold remaining", run.gold], ["Time left", clock(run.time)], ["Lantern energy", run.lantern],
       ["Relics held", Object.values(run.relics).reduce((sum, count) => sum + count, 0)], ["New discoveries", run.discoveries],
     ]) {
@@ -795,7 +853,7 @@
     tiles[index].focus({ preventScroll: true });
   }
 
-  function startCombat(plan) {
+  function startCombat(plan, { showTutorial = true } = {}) {
     clearCombatEffects();
     run.phase = "combat";
     run.armor = run.modifiers.startingArmor;
@@ -803,7 +861,8 @@
     run.fight = { plan, enemy, cells: board.generate(), combo: 0, idle: 0, selected: null, locked: false };
     get("enemy-portrait").src = plan.enemy.portrait;
     for (const image of fighters.enemy.querySelectorAll(".fighter-pose")) {
-      image.src = `${posesPath}${plan.enemy.id}-${image.dataset.pose}.webp`;
+      if (plan.enemy.hasPoses) image.src = `${posesPath}${plan.enemy.id}-${image.dataset.pose}.webp`;
+      else image.removeAttribute("src");
     }
     showFrame(plan.enemy.name, run.floor);
     get("combat-log").replaceChildren();
@@ -817,7 +876,7 @@
     announce(hint || "Swap adjacent tiles to make a match.");
     renderBoard();
     updateCombat();
-    if (!lanternIntroSeen) showLanternIntro();
+    if (showTutorial && !lanternIntroSeen) showLanternIntro();
   }
 
   function heal(amount) {
@@ -1323,7 +1382,8 @@
     }
     if (run.lantern > 0) {
       run.darknessElapsed = 0;
-      const interval = expedition.lanternDrainInterval / Math.max(0.1, run.modifiers.lanternDrainMultiplier);
+      const drainRate = run.chapter.lanternDrainMultiplier * run.modifiers.lanternDrainMultiplier;
+      const interval = expedition.lanternDrainInterval / Math.max(0.1, drainRate);
       run.drainElapsed += delta;
       while (run.drainElapsed >= interval) {
         run.drainElapsed -= interval;
@@ -1428,7 +1488,7 @@
     const rules = el("div", "lantern-rules");
     const duringCombat = el("section");
     duringCombat.append(el("h3", "", "While you fight"),
-      el("p", "", "Your lantern burns through energy as time passes in combat. The meter shows how much light you have left."));
+      el("p", "", "Your lantern uses energy during combat and burns faster in deeper chapters."));
     const inDarkness = el("section");
     inDarkness.append(el("h3", "", "When the light goes out"),
       el("p", "", "At zero energy, darkness drains your health over time. Refill the lantern to stop the damage."));
@@ -1664,7 +1724,7 @@
   }
 
   function debugRelicPicker(activeRun, report) {
-    const picker = el("div", "debug-relic-picker");
+    const picker = el("div", "debug-picker");
     const select = el("select");
     select.id = "debug-relic";
     select.disabled = !activeRun;
@@ -1708,6 +1768,50 @@
     select.addEventListener("change", refresh);
     refresh();
     picker.append(label, select, description, grant);
+    return picker;
+  }
+
+  function debugDestinationPicker(report) {
+    const picker = el("div", "debug-picker");
+    const select = el("select");
+    select.id = "debug-destination";
+    const label = el("label", "", "Jump to Chapter or Boss");
+    label.htmlFor = select.id;
+    const placeholder = el("option", "", "Choose a destination");
+    placeholder.value = "";
+    placeholder.disabled = placeholder.selected = true;
+    select.append(placeholder);
+
+    const destinations = new Map();
+    for (const [groupName, boss] of [["Chapters", false], ["Bosses", true]]) {
+      const group = el("optgroup");
+      group.label = groupName;
+      for (const chapter of chapters) {
+        const option = el("option", "", boss ? chapter.boss.name : chapter.name);
+        option.value = boss ? chapter.boss.id : chapter.id;
+        destinations.set(option.value, { chapter, boss });
+        group.append(option);
+      }
+      select.append(group);
+    }
+
+    const jump = button("Jump", () => {
+      const destination = destinations.get(select.value);
+      if (!destination || startingExpedition) return;
+      if (run?.fight?.locked) {
+        report("Wait for the current move to finish.");
+        return;
+      }
+      panel.close();
+      if (!run || run.phase === "ended") start(destination);
+      else {
+        run.debug = true;
+        enterChapter(destination);
+      }
+    });
+    jump.disabled = true;
+    select.addEventListener("change", () => { jump.disabled = !destinations.has(select.value); });
+    picker.append(label, select, el("p", "debug-note", "Jumps replace the current route. Discoveries in a test expedition are temporary."), jump);
     return picker;
   }
 
@@ -1774,7 +1878,7 @@
       : activeRun.phase === "combat" ? "Test Defeat opens the defeat screen for this fight." : "Test Defeat is available during combat.";
     showPanel(fromPause ? "pause-debug" : "debug", "Debug Settings", timerLabel,
       el("p", "debug-note", "The timer setting applies until you reload the page."), actions,
-      el("p", "debug-note", availability), debugRelicPicker(activeRun, report), status);
+      el("p", "debug-note", availability), debugDestinationPicker(report), debugRelicPicker(activeRun, report), status);
   }
 
   function catalogItem(item, label) {
@@ -1826,7 +1930,7 @@
     el("p", "", "Sword and Magic deal damage. Shield adds armor, Food restores health, and Gold fills your purse."),
     el("p", "", "Large matches can create Bomb, Bolt, or Lamp tiles. Match them again to clear tiles or restore lantern energy."),
     el("p", "", "Lantern energy drains during combat. At zero, darkness damages you. Select the Lantern meter for refill tips."),
-    el("p", "", "Choose a lit room on the map to recover, collect relics, or fight. Extract after clearing two floors, or descend to face the Hollow Knight."),
+    el("p", "", "Choose a lit room on the map to recover, collect relics, or fight. Routes split and reconnect. Defeat each chapter boss to descend, or extract after clearing two rooms."),
     el("p", "", "On a keyboard, use the arrow keys to move between tiles and Enter or Space to select. Use Escape to pause.")));
   bind(get("equipment"), () => showEquipment());
   bind(get("relics"), () => showPanel("relics", "Relic Collection",

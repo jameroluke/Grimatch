@@ -1,11 +1,9 @@
 (() => {
   "use strict";
 
-  // Gameplay values mirror the ScriptableObjects and encounter order in GameScene.
+  // Baseline combat and survival values come from the Unity game.
   const expedition = {
-    maximumFloors: 6,
     minimumExtractionFloor: 2,
-    routeChoiceCount: 3,
     startingTime: 150,
     maximumTime: 210,
     enemyDefeatTimeBonus: 12,
@@ -52,8 +50,8 @@
       reward: "Relics, gear, and supplies", danger: "Costs gold",
     },
     boss: {
-      type: "boss", title: "Boss Gate", description: "A powerful guardian blocks the final floor.",
-      reward: "Expedition completion", danger: "Severe",
+      type: "boss", title: "Boss Gate", description: "A powerful guardian blocks the chapter exit.",
+      reward: "Clear the chapter", danger: "Severe",
     },
   };
 
@@ -74,7 +72,7 @@
     return {
       id, name, archetype, description, hint, maxHealth, goldReward, portrait: asset(`inked/${id}`),
       physicalMultiplier: 1, magicMultiplier: 1, healthGrowthPerTier: 0.15,
-      damageGrowthPerTier: 0.1, cooldownReductionEveryTiers: 3, minimumCooldownMoves: 1,
+      damageGrowthPerTier: 0.1, cooldownReductionEveryTiers: 3, minimumCooldownMoves: 1, hasPoses: true,
       ...stats,
     };
   }
@@ -163,6 +161,88 @@
       ],
     });
 
+  const thornMatriarch = enemy("thorn-matriarch", "Thorn Matriarch", "Keeper of the Briar Vault",
+    "An ancient briar spirit that feeds on cursed tiles.", "Clear curses before the vines bloom", 365, 65, {
+      portrait: "grimatch-assets/inked/thorn-matriarch.png",
+      hasPoses: false,
+      healthGrowthPerTier: 0.08, cooldownReductionEveryTiers: 99,
+      introduction: "The Briar Vault stirs. Clear cursed tiles before the Matriarch turns them against you.",
+      victoryMessage: "The roots loosen their grip on the vault.",
+      defeatMessage: "The Matriarch draws the last of your light into her roots.",
+      phases: [
+        {
+          name: "Thornbound", hint: "Interrupt Rootbind with Shield ×4",
+          startHealthFraction: 1, physicalMultiplier: 0.8, magicMultiplier: 1.15, accent: "#a4bc67",
+          attacks: [
+            attack("Rootbind", "Grows thorn curses across the board.", 0, 2, {
+              kind: "special", ability: "applyCurse", curseCount: 4, interruptible: true, interruptCategory: "shield",
+            }),
+            attack("Briar Lash", "A strike from the vault's roots.", 19, 2),
+            attack("Bramble Burst", "Each remaining curse adds damage.", 12, 2, {
+              kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.25,
+            }),
+          ],
+        },
+        {
+          name: "In Bloom", transitionMessage: "The Matriarch's thorn shell splits open.",
+          hint: "Weak to Sword • Interrupt Briar Bloom with Magic ×4",
+          startHealthFraction: 0.48, physicalMultiplier: 1.3, magicMultiplier: 0.95, accent: "#e38a9e",
+          attacks: [
+            attack("Seed the Vault", "Spreads three lingering curses.", 0, 1,
+              { kind: "special", ability: "applyCurse", curseCount: 3 }),
+            attack("Briar Bloom", "Explodes for extra damage per curse.", 16, 2, {
+              kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.35, interruptible: true,
+            }),
+          ],
+        },
+      ],
+    });
+
+  const ashenBellkeeper = enemy("ashen-bellkeeper", "Ashen Bellkeeper", "Guardian of the Ember Sepulcher",
+    "An iron guardian whose cracked bell shakes the sepulcher.", "Build armor and interrupt the toll", 385, 85, {
+      portrait: "grimatch-assets/inked/ashen-bellkeeper.png",
+      hasPoses: false,
+      healthGrowthPerTier: 0.08, cooldownReductionEveryTiers: 99,
+      introduction: "The Bellkeeper lifts the cracked bell. Break its rhythm before the final toll.",
+      victoryMessage: "The final toll falls silent. The way back to the surface opens.",
+      defeatMessage: "The Bellkeeper tolls for another light lost beneath the sepulcher.",
+      phases: [
+        {
+          name: "Iron Vigil", hint: "Interrupt Funeral Toll with Sword ×4",
+          startHealthFraction: 1, physicalMultiplier: 0.7, magicMultiplier: 1.18, accent: "#e7b47e",
+          attacks: [
+            attack("Chain Sweep", "The bell chain strikes from a distance.", 16, 2),
+            attack("Funeral Toll", "A heavy, armor-piercing shockwave.", 34, 3, {
+              kind: "magical", armorPenetration: 0.45, interruptible: true, interruptCategory: "sword",
+            }),
+          ],
+        },
+        {
+          name: "Fractured Bell", transitionMessage: "The bell splits, exposing its ember core.",
+          hint: "Weak to Sword • Interrupt Last Toll with Magic ×4",
+          startHealthFraction: 0.5, physicalMultiplier: 1.25, magicMultiplier: 1, accent: "#ff8a56",
+          attacks: [
+            attack("Bell Hammer", "The guardian swings the broken bell.", 20, 2, { armorPenetration: 0.2 }),
+            attack("Ember Rattle", "Hot fragments curse two tiles.", 0, 1,
+              { kind: "special", ability: "applyCurse", curseCount: 2 }),
+            attack("Last Toll", "A shockwave feeds on cursed tiles.", 22, 3, {
+              kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.5, interruptible: true,
+            }),
+          ],
+        },
+      ],
+    });
+
+  const chapters = [
+    { id: "catacombs", name: "Catacombs", floors: 8, boss, bossTier: 2,
+      enemyOffset: 0, enemyTier: 0, lanternDrainMultiplier: 1, battleFloorRanges: [] },
+    { id: "briar-vault", name: "Briar Vault", floors: 9, boss: thornMatriarch, bossTier: 3,
+      enemyOffset: 2, enemyTier: 1, lanternDrainMultiplier: 1.25, battleFloorRanges: [[4, 6]] },
+    { id: "ember-sepulcher", name: "Ember Sepulcher", floors: 10, boss: ashenBellkeeper, bossTier: 3,
+      enemyOffset: 3, enemyTier: 2, lanternDrainMultiplier: 1.55, battleFloorRanges: [[3, 4], [6, 8]] },
+  ];
+  const routeLanes = 4;
+
   function equipment(id, name, category, description, accent, modifiers, icon = id) {
     return { id, name, category, description, accent, icon: asset(icon), modifiers };
   }
@@ -225,49 +305,73 @@
     return Math.round(single);
   }
 
-  function routeFor(nextFloor, random = Math.random) {
-    if (nextFloor >= expedition.maximumFloors) return [rooms.boss];
-    const support = nextFloor % 2 === 0 ? rooms.treasure : rooms.rest;
-    const third = nextFloor >= 3 && random() < 0.5
+  function routeFor(floor, chapter, battleFloors, random) {
+    if (floor === chapter.floors) return [{ ...rooms.boss, title: chapter.boss.name }];
+    if (battleFloors.has(floor)) return Array(routeLanes).fill(rooms.combat);
+    const support = floor % 2 === 0 ? rooms.treasure : rooms.rest;
+    const third = floor >= 3 && random() < 0.5
       ? rooms.elite
       : support === rooms.treasure ? rooms.merchant : rooms.treasure;
-    return [rooms.combat, support, third];
+    const options = [rooms.combat, support, third];
+    if (floor > 1) {
+      const extras = [rooms.rest, rooms.treasure, rooms.merchant, rooms.elite]
+        .filter(room => !options.includes(room) && (floor > 2 || room !== rooms.elite));
+      options.push(extras[Math.floor(random() * extras.length)]);
+    }
+    return options;
   }
 
-  function createRouteMap(random = Math.random) {
+  function createRouteMap(chapter = chapters[0], random = Math.random) {
     const levels = [[{ floor: 0, column: 1, room: null, next: [] }]];
-    for (let floor = 1; floor <= expedition.maximumFloors; floor++) {
-      const options = routeFor(floor, random);
+    const firstColumn = random() < 0.5 ? 0 : 1;
+    const forkFloor = 2 + Math.floor(random() * (chapter.floors - 3));
+    const forkColumn = random() < 0.5 ? 1 : 2;
+    const battleFloors = new Set(chapter.battleFloorRanges.map(([first, last]) =>
+      first + Math.floor(random() * (last - first + 1))));
+    for (let floor = 1; floor <= chapter.floors; floor++) {
+      const options = routeFor(floor, chapter, battleFloors, random);
       for (let index = options.length - 1; index > 0; index--) {
         const other = Math.floor(random() * (index + 1));
         [options[index], options[other]] = [options[other], options[index]];
       }
-      levels.push(options.map((room, column) => ({ floor, column, room, next: [] })));
+      const offset = floor === 1 ? firstColumn : 0;
+      levels.push(options.map((room, index) => ({ floor, column: index + offset, room, next: [] })));
     }
 
-    const firstDirection = random() < 0.5 ? -1 : 1;
     for (let floor = 0; floor < levels.length - 1; floor++) {
       const current = levels[floor];
       const next = levels[floor + 1];
-      const direction = floor % 2 ? firstDirection : -firstDirection;
+      if (current.length === 1 || next.length === 1) {
+        for (const node of current) node.next.push(...next);
+        continue;
+      }
+
+      const parents = [];
       for (const node of current) {
-        if (current.length === 1 || next.length === 1) {
-          node.next = next;
-        } else {
-          node.next.push(next[node.column]);
-          const branch = next[node.column + direction];
-          if (branch) node.next.push(branch);
-        }
+        parents[node.column] = node;
+        node.next.push(next[node.column]);
+      }
+
+      // Each gap gets at most one diagonal, so links can merge without crossing.
+      for (let column = 0; column < routeLanes - 1; column++) {
+        const left = parents[column];
+        const right = parents[column + 1];
+        const forceFork = floor === forkFloor;
+        const direction = random();
+        if (!left || (forceFork && forkColumn === column + 1)) right.next.push(next[column]);
+        else if (!right || (forceFork && forkColumn === column)) left.next.push(next[column + 1]);
+        else if (direction < 0.31) left.next.push(next[column + 1]);
+        else if (direction < 0.62) right.next.push(next[column]);
       }
     }
     return levels;
   }
 
-  function encounterFor(type, floor, random = Math.random) {
-    const tier = Math.floor((floor - 1) / 3);
-    if (type === "boss") return { type, floor, enemy: boss, tier: tier + 1 };
-    if (type === "elite") return { type, floor, enemy: enemies[1 + Math.floor(random() * 3)], tier: tier + 1 };
-    return { type, floor, enemy: enemies[(floor - 1) % 4], tier };
+  function encounterFor(type, floor, chapter = chapters[0], random = Math.random) {
+    const tier = Math.floor((floor - 1) / 3) + chapter.enemyTier;
+    if (type === "boss") return { type, floor, enemy: chapter.boss, tier: chapter.bossTier };
+    if (type === "elite") return { type, floor, enemy: enemies[1 + Math.floor(random() * (enemies.length - 1))], tier: tier + 1 };
+    return { type, floor, enemy: enemies[(floor - 1 + chapter.enemyOffset) % enemies.length], tier };
   }
 
   class EnemyState {
@@ -506,7 +610,7 @@
   }
 
   globalThis.GrimatchContent = {
-    expedition, rooms, enemies, boss, gear, relics, bossReward, routeFor, createRouteMap, encounterFor,
+    expedition, rooms, chapters, gear, relics, bossReward, createRouteMap, encounterFor,
     createEnemy, buildModifiers, relicChoices, merchantStock, resolveRoom, combatReward, comboTime, round,
   };
 })();
