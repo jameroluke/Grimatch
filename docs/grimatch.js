@@ -4,6 +4,7 @@
   const content = globalThis.GrimatchContent;
   const board = globalThis.GrimatchBoard;
   const sound = globalThis.GrimatchAudio;
+  const bossFX = globalThis.GrimatchBossFX;
   const get = id => document.getElementById(id);
   if (!content || !board) {
     get("boot-error").hidden = false;
@@ -189,11 +190,13 @@
 
   function updateHud() {
     meter("health", run.health, run.maxHealth);
+    get("health-text").classList.toggle("critical", run.health <= run.maxHealth / 4);
     meter("lantern", run.lantern, run.maxLantern);
     const light = run.lantern === 0 ? "out" : run.lantern <= run.maxLantern / 5 ? "low" : "lit";
     const lantern = get("lantern-meter");
     if (lantern.dataset.light !== light) {
       lantern.dataset.light = light;
+      combatStage.dataset.light = light;
       setText(get("lantern-status"), lanternStatus[light]);
     }
     setText(get("armor"), run.armor);
@@ -289,10 +292,17 @@
 
   function clearCombatEffects() {
     clearBoardEffect();
+    combatStage.querySelectorAll(".impact").forEach(effect => effect.remove());
     clearTimeout(hintTimeout);
     for (const animation of signals.values()) animation.cancel();
     signals.clear();
     for (const tile of tiles) tile.classList.remove("hinted", "clearing", "created", "triggered", "invalid", "consumable-targeted");
+  }
+
+  function updateExpeditionMusic() {
+    let mode = "explore";
+    if (run.phase === "combat") mode = run.fight.plan.type === "boss" ? "boss" : "combat";
+    sound?.scene(run.chapter.id, mode);
   }
 
   function showFrame(label, floor) {
@@ -310,7 +320,7 @@
     screen.dataset.chapter = run.chapter.id;
     const bossFight = fighting && run.fight.plan.type === "boss";
     screen.dataset.scene = bossFight ? run.fight.plan.enemy.id : run.chapter.id;
-    sound?.scene?.(run.chapter.id, bossFight ? "boss" : fighting ? "combat" : "explore");
+    updateExpeditionMusic();
     const chapterNumber = chapters.indexOf(run.chapter) + 1;
     get("floor").textContent = `Chapter ${chapterNumber} · Floor ${floor} / ${run.chapter.floors}`;
     heading.textContent = label;
@@ -366,7 +376,7 @@
   }
 
   function showMenu() {
-    sound?.scene?.(chapters[0].id, "explore");
+    sound?.scene(chapters[0].id, "menu");
     menuOpen = true;
     clearCombatEffects();
     get("expedition").hidden = true;
@@ -858,6 +868,7 @@
     renderCombatConsumables();
     const notice = `Healing Potion restored ${restored} health.`;
     if (run.phase === "combat") {
+      showImpact("keeper", "food", `+${restored}`, 0);
       log(notice);
       announce(notice, "boon");
     } else {
@@ -958,7 +969,7 @@
     setText(intent, `${attack.name} · ${movesRemaining} ${movesRemaining === 1 ? "move" : "moves"}`);
     const effect = attack.ability === "applyCurse" ? `${attack.curseCount} curses`
       : `${enemy.expectedDamage(cells.filter(tile => tile.cursed).length)} damage`;
-    const counter = attack.interruptible ? ` · Interrupt with ${title(attack.interruptCategory)} ×${attack.interruptMatchSize}` : "";
+    const counter = attack.interruptible ? ` · ${title(attack.interruptCategory)} ×${attack.interruptMatchSize} to stop` : "";
     setText(get("intent-detail"), effect + counter);
     updateCombo(combo);
   }
@@ -1003,8 +1014,9 @@
     run.fight = { plan, enemy, cells: board.generate(), combo: 0, idle: 0, selected: null, locked: false };
     get("enemy-portrait").src = plan.enemy.portrait;
     for (const image of fighters.enemy.querySelectorAll(".fighter-pose")) {
-      if (plan.enemy.hasPoses) image.src = `${posesPath}${plan.enemy.id}-${image.dataset.pose}.webp`;
-      else image.removeAttribute("src");
+      const pose = image.dataset.pose;
+      if (pose === "windup" && !plan.enemy.windup) image.removeAttribute("src");
+      else image.src = `${posesPath}${plan.enemy.id}-${pose}.${plan.enemy.poseFormat}`;
     }
     showFrame(plan.enemy.name, run.floor);
     get("combat-log").replaceChildren();
@@ -1033,47 +1045,87 @@
     run.lantern += increase;
   }
 
-  function animateSignal(node, frames, duration) {
+  function animateSignal(node, frames, duration, delay = 0) {
     if (!useMotion()) return;
     signals.get(node)?.cancel();
-    const animation = node.animate(frames, { duration, easing: "ease-out" });
+    const animation = node.animate(frames, { duration, delay, easing: "ease-out" });
     signals.set(node, animation);
     animation.onfinish = () => {
       if (signals.get(node) === animation) signals.delete(node);
     };
   }
 
-  function animatePose(fighter, pose, motion) {
+  function animatePose(fighter, pose, motion, move) {
     if (!pose || !motion) return [];
     const image = fighter.querySelector(`.fighter-pose[data-pose="${pose}"]`);
     if (!image.complete || !image.naturalWidth) return [];
     const idle = fighter.querySelector(".fighter-idle");
     const { delay, duration } = motion.effect.getTiming();
-    const windup = pose === "hit" ? 0 : 65;
-    const timing = { delay: delay + windup, duration: duration - windup };
-    return [idle.animate({ visibility: ["hidden", "hidden"] }, timing),
-      image.animate({ visibility: ["visible", "visible"] }, timing)];
+    const windup = move && pose === "strike" && fighter.querySelector('[data-pose="windup"]');
+    const prep = windup?.naturalWidth ? move.contact * 0.59 : 0;
+    const start = pose === "hit" || prep ? 0 : 65;
+    const visible = { visibility: ["visible", "visible"] };
+    const animations = [
+      idle.animate({ visibility: ["hidden", "hidden"] }, { delay: delay + start, duration: duration - start }),
+      image.animate(visible, { delay: delay + start + prep, duration: duration - start - prep }),
+    ];
+    if (prep) animations.push(windup.animate(visible, { delay, duration: prep }));
+    return animations;
   }
 
-  async function playCombatAction(side, action, reaction = "") {
+  function showImpact(side, kind, text, delay) {
     if (!useMotion()) return;
-    Object.assign(combatStage.dataset, { side, action, reaction });
+    const burst = el("span", "impact");
+    Object.assign(burst.dataset, { side, kind });
+    burst.style.setProperty("--delay", `${delay}ms`);
+    for (let ray = 0; ray < 9; ray++) {
+      const spark = el("i");
+      spark.style.setProperty("--angle", `${ray * 40 + 12}deg`);
+      burst.append(spark);
+    }
+    burst.append(el("strong", "", text));
+    combatStage.append(burst);
+    Promise.allSettled(burst.getAnimations().map(a => a.finished)).then(() => burst.remove());
+  }
+
+  async function playCombatAction(side, action, reaction = "", amount = 0, effect) {
+    const move = bossFX?.moves[effect];
+    const contact = move?.contact ?? (action === "magic" ? 250 : 140);
+    if (move) {
+      if (move.cue) sound?.play(move.cue, { contact: useMotion() ? contact / 1000 : 0.08 });
+    } else if (action === "sword" || action === "magic") {
+      const cue = side === "keeper" ? action : action === "sword" ? "enemy" : "curse";
+      sound?.play(cue);
+    } else if (action !== "fall" && action !== "surge") {
+      sound?.play(action === "stagger" ? "shield" : action);
+      if (amount) showImpact(side, action, `+${amount}`, 100);
+    }
+    if (!useMotion()) return;
+    if (reaction) {
+      const victim = side === "keeper" ? "enemy" : "keeper";
+      const blocked = reaction === "guard";
+      showImpact(victim, blocked ? "guard" : action, blocked ? "Block" : `−${amount}`, contact);
+    }
+    Object.assign(combatStage.dataset, { side, action: move ? "boss" : action, reaction });
     const actor = fighters[side];
     const target = fighters[side === "keeper" ? "enemy" : "keeper"];
-    const actionMotion = actor.getAnimations();
+    if (move) combatStage.style.setProperty("--contact", `${contact}ms`);
+    const actionMotion = move ? [bossFX.animate(get("boss-fx"), actor, effect)] : actor.getAnimations();
     const reactionMotion = target.getAnimations();
     const animations = [...actionMotion, ...reactionMotion, ...combatEffect.getAnimations(),
-      ...animatePose(actor, actionPoses[action], actionMotion[0]),
+      ...animatePose(actor, move?.pose ?? actionPoses[action], actionMotion[0], move),
       ...animatePose(target, reaction === "hit" ? "hit" : "", reactionMotion[0])];
     await Promise.allSettled(animations.map(animation => animation.finished));
+    if (move) combatStage.style.removeProperty("--contact");
     delete combatStage.dataset.side;
     delete combatStage.dataset.action;
     delete combatStage.dataset.reaction;
   }
 
   async function playMatchActions(actions) {
-    for (const [action, hit] of actions) {
-      await playCombatAction("keeper", action, hit ? "hit" : "");
+    for (const [action, amount] of actions) {
+      const hit = amount && (action === "sword" || action === "magic");
+      await playCombatAction("keeper", action, hit ? "hit" : "", amount);
     }
   }
 
@@ -1112,7 +1164,6 @@
     const mods = run.modifiers;
     const multiplier = { sword: mods.swordDamageMultiplier, magic: mods.magicDamageMultiplier, gold: mods.goldMultiplier };
     const value = round(amount * (multiplier[category] || 1));
-    sound?.play(category === "gold" ? "loot" : category);
 
     let criticalHit = false;
     if (category === "sword" || category === "magic") {
@@ -1144,9 +1195,7 @@
     const { enemy, cells } = run.fight;
     const turn = enemy.advance(cells.filter(tile => tile.cursed).length);
     if (!turn) return null;
-    if (turn.executed) sound?.play(turn.attack.kind === "physical" ? "enemy" : "curse");
     if (turn.interrupted) {
-      sound?.play("shield");
       log(turn.message);
       return { headline: "Attack interrupted", detail: turn.attack.name, tone: "boon", action: "stagger" };
     }
@@ -1154,7 +1203,7 @@
       const cursed = board.curse(cells, turn.curseCount);
       const detail = `${cursed.length} ${cursed.length === 1 ? "tile cursed" : "tiles cursed"}`;
       log(`${turn.attack.name} · ${detail}.`);
-      return { headline: turn.attack.name, detail, tone: "danger", cursed, action: "curse" };
+      return { headline: turn.attack.name, detail, tone: "danger", cursed, action: "curse", effect: turn.attack.effect };
     }
     const action = turn.attack.kind === "physical" ? "sword" : "magic";
     if (!turn.damage) {
@@ -1178,7 +1227,7 @@
     const detail = [before > run.health ? `−${before - run.health} health` : "",
       blocked ? `${blocked} blocked` : "", spark ? "Last Spark saved you" : ""].filter(Boolean).join(" · ");
     const reaction = before > run.health ? "hit" : blocked ? "guard" : "";
-    return { headline: turn.attack.name, detail, tone: "danger", action, reaction };
+    return { headline: turn.attack.name, detail, tone: "danger", action, reaction, amount: before - run.health, effect: turn.attack.effect };
   }
 
   function canMove() {
@@ -1264,7 +1313,7 @@
         index,
         frames: [
           { transform: `translateY(${-distance * pitch.y}px)`, opacity: fresh ? 0 : 1 },
-          { transform: "translateY(0)", opacity: 1, offset: 0.85 },
+          { transform: "translateY(3px) scale(1.02, .96)", opacity: 1, offset: 0.82 },
           { transform: "translateY(0)", opacity: 1 },
         ],
         options: { duration: 180 + Math.min(65, distance * 20),
@@ -1355,7 +1404,7 @@
         groups += matches.length;
         fight.combo = Math.min(100, fight.combo + (step === 1 ? 18 : 24) * matches.length);
         if (step > 1) {
-          sound?.play("cascade", step);
+          sound?.play("cascade", { chain: step });
           log(`Cascade ×${step}!`);
         }
       }
@@ -1367,20 +1416,28 @@
       const tier = comboTier();
       let critical = false;
       const actions = new Map();
+      function recordAction(category, before) {
+        if (category === "gold") return;
+        const delta = category === "food" ? run.health - before.health
+          : category === "shield" ? run.armor - before.armor : before.enemyHealth - fight.enemy.health;
+        actions.set(category, (actions.get(category) || 0) + delta);
+      }
       if (pendingClear && item.pattern === "kind") {
         const { category } = fight.cells[pendingClear[0]];
         applyTileEffect(category, tileValues[category][0] * pendingClear.length / 3);
-        if (category !== "gold") actions.set(category, fight.enemy.health < beforeStep.enemyHealth);
+        recordAction(category, beforeStep);
       }
       for (const match of matches) {
         const { category } = match;
-        const { health, dead } = fight.enemy;
+        const before = snapshot();
+        const { dead } = fight.enemy;
         critical = applyMatch(match, step, tier) || critical;
         const attacks = category === "sword" || category === "magic";
-        if (category !== "gold" && !(attacks && dead)) {
-          actions.set(category, actions.get(category) || fight.enemy.health < health);
-        }
+        if (!(attacks && dead)) recordAction(category, before);
       }
+      if (run.gold > beforeStep.gold) sound?.play("loot");
+      if (resolution.activations.some(event => event.special === "bomb")) sound?.play("blastCharges");
+      else if (resolution.activations.some(event => event.special === "lightning")) sound?.play("riftRunes");
       for (const { special } of resolution.created) {
         const text = `${specialLabels[special]} created`;
         specialEvents.add(text);
@@ -1395,7 +1452,7 @@
         const energy = Math.min(run.maxLantern - run.lantern, lampEnergy * resolution.lanterns);
         run.lantern += energy;
         log(`Lantern restores ${energy} energy.`);
-        if (energy) actions.set("lantern", false);
+        if (energy) actions.set("lantern", energy);
       }
 
       renderBoard();
@@ -1408,7 +1465,9 @@
       pulseChanges(beforeStep, afterStep);
       feedback = pendingClear ? { headline: item.name, detail: detail || `${resolution.positions.size} tiles cleared`, tone: "boon" }
         : matchFeedback(matches, resolution, step, critical, detail);
-      showBoardEffect(feedback.headline, feedback.detail, feedback.tone);
+      if (feedback.tone !== "match" || !actions.size || !useMotion()) {
+        showBoardEffect(feedback.headline, feedback.detail, feedback.tone);
+      }
       const battleMotion = playMatchActions(actions);
       await clearMatches(resolution.positions);
       await Promise.all([dropTiles(fight.cells, resolution.positions, pitch), battleMotion]);
@@ -1434,7 +1493,7 @@
       const phase = fight.enemy.phase;
       log(phase.transitionMessage);
       log(phase.hint);
-      response = { headline: phase.name, detail: phase.hint, tone: "boss", action: "surge" };
+      response = { headline: phase.name, detail: phase.hint, tone: "boss", action: "surge", effect: fight.plan.enemy.id };
     } else response = enemyTurn();
 
     renderBoard();
@@ -1447,11 +1506,12 @@
       segments.add(response.headline);
       segments.add(response.detail);
       for (const index of response.cursed || []) {
-        animateSignal(tiles[index], [{ filter: "brightness(1.65)", transform: "scale(.95)" }, {}], 425);
+        animateSignal(tiles[index], [{ filter: "brightness(1.65)", transform: "scale(.95)" }, {}], 425,
+          bossFX?.moves[response.effect]?.contact);
       }
     }
     announce([...segments].filter(Boolean).join(" · "), response?.tone || feedback.tone);
-    if (response) await playCombatAction("enemy", response.action, response.reaction);
+    if (response) await playCombatAction("enemy", response.action, response.reaction, response.amount, response.effect);
   }
 
   function eventIndex(event) {
@@ -1575,6 +1635,7 @@
       }
     } else {
       if (run.darknessElapsed === 0) {
+        sound?.play("darkness");
         const message = "The lantern goes dark. The dungeon starts draining health.";
         log(message);
         announce(message, "danger");
@@ -1857,6 +1918,7 @@
     menuOpen = false;
     get("menu").hidden = true;
     get("expedition").hidden = false;
+    updateExpeditionMusic();
     if (run.phase === "merchant") renderMerchantRoom();
     lastTick = performance.now();
     heading.focus({ preventScroll: true });
@@ -1883,6 +1945,7 @@
         applySettings();
         save();
       });
+      if (key === "sfx") control.addEventListener("change", () => sound?.play("loot"));
       const label = el("label", "", name);
       label.append(control);
       fields.push(label);

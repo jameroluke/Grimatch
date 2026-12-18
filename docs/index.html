@@ -12,6 +12,7 @@
   <script defer src="grimatch-content.js"></script>
   <script defer src="grimatch-board.js"></script>
   <script defer src="grimatch-assets/audio.js"></script>
+  <script defer src="grimatch-boss-fx.js"></script>
   <script defer src="grimatch.js"></script>
 </head>
 <body>
@@ -35,15 +36,14 @@
           <h1><img src="grimatch-assets/title.webp" alt="Grimatch" width="864" height="229"></h1>
           <p>The Last Lantern</p>
         </div>
-        <p class="title-description">Match tiles to fight through the catacombs and keep your lantern burning.</p>
         <div class="menu-actions">
           <button class="primary" id="start" disabled>New Expedition</button>
           <button id="continue" hidden>Continue Expedition</button>
           <div class="menu-links">
-            <button id="equipment">Equipment</button>
-            <button id="relics">Relics</button>
+            <button id="equipment"><img src="grimatch-assets/inked/sword.webp" alt="">Equipment</button>
+            <button id="relics"><img src="grimatch-assets/inked/magic.webp" alt="">Relics</button>
+            <button id="shop" type="button"><img src="grimatch-assets/inked/gold.webp" alt="">Shop</button>
           </div>
-          <button id="shop" type="button">Shop</button>
           <p id="boot-error" class="notice" role="alert" hidden>The game files could not load. Reload the page to try again.</p>
           <noscript><p class="notice">Grimatch needs JavaScript to play.</p></noscript>
         </div>
@@ -115,11 +115,13 @@
                 </div>
                 <div class="fighter fighter-enemy" id="enemy-actor">
                   <img class="fighter-idle" alt="" width="256" height="256" id="enemy-portrait">
+                  <img class="fighter-pose" data-pose="windup" alt="">
                   <img class="fighter-pose" data-pose="strike" alt="">
                   <img class="fighter-pose" data-pose="cast" alt="">
                   <img class="fighter-pose" data-pose="hit" alt="">
                 </div>
                 <span class="combat-effect" id="combat-effect"></span>
+                <canvas class="boss-fx" id="boss-fx" width="990" height="300" hidden></canvas>
               </div>
               <div class="enemy-status">
                 <div class="meter enemy-health">

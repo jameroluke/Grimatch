@@ -90,7 +90,7 @@
     return {
       id, name, archetype, description, hint, maxHealth, goldReward, portrait: asset(`inked/${id}`),
       physicalMultiplier: 1, magicMultiplier: 1, healthGrowthPerTier: 0.15,
-      damageGrowthPerTier: 0.1, cooldownReductionEveryTiers: 3, minimumCooldownMoves: 1, hasPoses: true,
+      damageGrowthPerTier: 0.1, cooldownReductionEveryTiers: 3, minimumCooldownMoves: 1, poseFormat: "webp",
       ...stats,
     };
   }
@@ -135,7 +135,7 @@
       }),
   ];
 
-  const guardedSlash = attack("Guarded Slash", "A measured strike from behind the knight's guard.", 14, 2);
+  const guardedSlash = attack("Guarded Slash", "A measured strike from behind the knight's guard.", 14, 2, { effect: "slash" });
   const boss = enemy("hollow-knight", "Hollow Knight", "The Last Warden", "An ancient knight bound to the dungeon gate.",
     "Break the armor • Exploit the exposed phase", 300, 50, {
       healthGrowthPerTier: 0.1, damageGrowthPerTier: 0.08, cooldownReductionEveryTiers: 99,
@@ -150,7 +150,7 @@
           physicalMultiplier: 0.45, magicMultiplier: 0.65, accent: "#ffb833",
           attacks: [
             guardedSlash,
-            attack("Shield Crush", "A crushing blow that pierces armor.", 22, 3, { armorPenetration: 0.35 }),
+            attack("Shield Crush", "A crushing blow that pierces armor.", 22, 3, { effect: "crush", armorPenetration: 0.35 }),
           ],
         },
         {
@@ -158,10 +158,10 @@
           hint: "Exposed: deal maximum damage • Attacks accelerate", startHealthFraction: 0.65,
           physicalMultiplier: 1.35, magicMultiplier: 1.45, accent: "#a661ff",
           attacks: [
-            attack("Quick Slash", "A fast unguarded slash.", 12, 1),
-            attack("Soul Lunge", "A magical lunge that pierces armor.", 20, 2, { kind: "magical", armorPenetration: 0.5 }),
+            attack("Quick Slash", "A fast unguarded slash.", 12, 1, { effect: "quick" }),
+            attack("Soul Lunge", "A magical lunge that pierces armor.", 20, 2, { effect: "lunge", kind: "magical", armorPenetration: 0.5 }),
             attack("Void Mark", "Marks two tiles with interruptible void curses.", 0, 2,
-              { kind: "special", ability: "applyCurse", curseCount: 2, interruptible: true }),
+              { effect: "mark", kind: "special", ability: "applyCurse", curseCount: 2, interruptible: true }),
           ],
         },
         {
@@ -169,11 +169,11 @@
           hint: "Desperation: rapid attacks • Interrupt Hollow Requiem", startHealthFraction: 0.3,
           physicalMultiplier: 1, magicMultiplier: 1.1, accent: "#eb2e3d",
           attacks: [
-            attack("Desperate Flurry", "A relentless physical combination.", 18, 1, { armorPenetration: 0.2 }),
+            attack("Desperate Flurry", "A relentless physical combination.", 18, 1, { effect: "flurry", armorPenetration: 0.2 }),
             attack("Black Wave", "A void wave curses three tiles.", 0, 1,
-              { kind: "special", ability: "applyCurse", curseCount: 3 }),
+              { effect: "wave", kind: "special", ability: "applyCurse", curseCount: 3 }),
             attack("Hollow Requiem", "A devastating curse-powered final rite.", 16, 2,
-              { kind: "magical", ability: "curseBurst", armorPenetration: 0.5, damagePerCurse: 5, interruptible: true }),
+              { effect: "requiem", kind: "magical", ability: "curseBurst", armorPenetration: 0.5, damagePerCurse: 5, interruptible: true }),
           ],
         },
       ],
@@ -182,7 +182,7 @@
   const thornMatriarch = enemy("thorn-matriarch", "Thorn Matriarch", "Keeper of the Briar Vault",
     "An ancient briar spirit that feeds on cursed tiles.", "Clear curses before the vines bloom", 365, 65, {
       portrait: "grimatch-assets/inked/thorn-matriarch.png",
-      hasPoses: false,
+      poseFormat: "png", windup: true,
       healthGrowthPerTier: 0.08, cooldownReductionEveryTiers: 99,
       introduction: "The Briar Vault stirs. Clear cursed tiles before the Matriarch turns them against you.",
       victoryMessage: "The roots loosen their grip on the vault.",
@@ -192,11 +192,11 @@
           name: "Thornbound", hint: "Interrupt Rootbind with Shield ×4",
           startHealthFraction: 1, physicalMultiplier: 0.8, magicMultiplier: 1.15, accent: "#a4bc67",
           attacks: [
-            attack("Rootbind", "Grows thorn curses across the board.", 0, 2, {
+            attack("Rootbind", "Grows thorn curses across the board.", 0, 2, { effect: "roots",
               kind: "special", ability: "applyCurse", curseCount: 4, interruptible: true, interruptCategory: "shield",
             }),
-            attack("Briar Lash", "A strike from the vault's roots.", 19, 2),
-            attack("Bramble Burst", "Each remaining curse adds damage.", 12, 2, {
+            attack("Briar Lash", "A strike from the vault's roots.", 19, 2, { effect: "lash" }),
+            attack("Bramble Burst", "Each remaining curse adds damage.", 12, 2, { effect: "brambles",
               kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.25,
             }),
           ],
@@ -207,8 +207,8 @@
           startHealthFraction: 0.48, physicalMultiplier: 1.3, magicMultiplier: 0.95, accent: "#e38a9e",
           attacks: [
             attack("Seed the Vault", "Spreads three lingering curses.", 0, 1,
-              { kind: "special", ability: "applyCurse", curseCount: 3 }),
-            attack("Briar Bloom", "Explodes for extra damage per curse.", 16, 2, {
+              { effect: "seeds", kind: "special", ability: "applyCurse", curseCount: 3 }),
+            attack("Briar Bloom", "Explodes for extra damage per curse.", 16, 2, { effect: "bloom",
               kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.35, interruptible: true,
             }),
           ],
@@ -219,7 +219,7 @@
   const ashenBellkeeper = enemy("ashen-bellkeeper", "Ashen Bellkeeper", "Guardian of the Ember Sepulcher",
     "An iron guardian whose cracked bell shakes the sepulcher.", "Build armor and interrupt the toll", 385, 85, {
       portrait: "grimatch-assets/inked/ashen-bellkeeper.png",
-      hasPoses: false,
+      poseFormat: "png", windup: true,
       healthGrowthPerTier: 0.08, cooldownReductionEveryTiers: 99,
       introduction: "The Bellkeeper lifts the cracked bell. Break its rhythm before the final toll.",
       victoryMessage: "The final toll falls silent. The way back to the surface opens.",
@@ -229,8 +229,8 @@
           name: "Iron Vigil", hint: "Interrupt Funeral Toll with Sword ×4",
           startHealthFraction: 1, physicalMultiplier: 0.7, magicMultiplier: 1.18, accent: "#e7b47e",
           attacks: [
-            attack("Chain Sweep", "The bell chain strikes from a distance.", 16, 2),
-            attack("Funeral Toll", "A heavy, armor-piercing shockwave.", 34, 3, {
+            attack("Chain Sweep", "The bell chain strikes from a distance.", 16, 2, { effect: "chain" }),
+            attack("Funeral Toll", "A heavy, armor-piercing shockwave.", 34, 3, { effect: "toll",
               kind: "magical", armorPenetration: 0.45, interruptible: true, interruptCategory: "sword",
             }),
           ],
@@ -240,10 +240,10 @@
           hint: "Weak to Sword • Interrupt Last Toll with Magic ×4",
           startHealthFraction: 0.5, physicalMultiplier: 1.25, magicMultiplier: 1, accent: "#ff8a56",
           attacks: [
-            attack("Bell Hammer", "The guardian swings the broken bell.", 20, 2, { armorPenetration: 0.2 }),
+            attack("Bell Hammer", "The guardian swings the broken bell.", 20, 2, { effect: "hammer", armorPenetration: 0.2 }),
             attack("Ember Rattle", "Hot fragments curse two tiles.", 0, 1,
-              { kind: "special", ability: "applyCurse", curseCount: 2 }),
-            attack("Last Toll", "A shockwave feeds on cursed tiles.", 22, 3, {
+              { effect: "embers", kind: "special", ability: "applyCurse", curseCount: 2 }),
+            attack("Last Toll", "A shockwave feeds on cursed tiles.", 22, 3, { effect: "lastToll",
               kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.5, interruptible: true,
             }),
           ],
