@@ -55,7 +55,7 @@
   const adSeconds = 8;
   const reviveLantern = 25;
   const lampEnergy = 25;
-  const lanternStatus = { lit: "Burns in combat", low: "Low light · refill soon", out: "Darkness drains health" };
+  const lanternStatus = { lit: "Burns in combat", low: "Low light · refill soon", out: "Darkness drains HP" };
   const potionHealing = 25;
   const healingPotion = { key: "potions", name: "Healing Potion", price: 10, icon: "healing-potion.webp" };
   const lanternUpgradeEnergy = 20;
@@ -87,6 +87,7 @@
   let pointer;
   let ignoreClick = false;
   let hintTimeout;
+  let boardIdleSince = performance.now();
   let boardEffectTimeout;
   const signals = new Map();
 
@@ -185,12 +186,15 @@
     const progress = get(id);
     if (progress.max !== max) progress.max = max;
     if (progress.value !== value) progress.value = value;
-    setText(get(`${id}-text`), `${value}/${max}`);
+    setText(get(`${id}-text`), String(value));
+    setText(get(`${id}-max`), `/${max}`);
   }
 
   function updateHud() {
     meter("health", run.health, run.maxHealth);
-    get("health-text").classList.toggle("critical", run.health <= run.maxHealth / 4);
+    const critical = run.health <= run.maxHealth / 4;
+    get("health-meter").classList.toggle("critical", critical);
+    setText(get("health-label"), critical ? "Low HP" : "Your HP");
     meter("lantern", run.lantern, run.maxLantern);
     const light = run.lantern === 0 ? "out" : run.lantern <= run.maxLantern / 5 ? "low" : "lit";
     const lantern = get("lantern-meter");
@@ -306,6 +310,7 @@
   }
 
   function showFrame(label, floor) {
+    boardIdleSince = performance.now();
     menuOpen = false;
     relicPreview.hidden = true;
     const fighting = run.phase === "combat";
@@ -318,11 +323,22 @@
     screen.hidden = false;
     screen.dataset.phase = run.phase;
     screen.dataset.chapter = run.chapter.id;
+    // Keep one set of live readings. In battle, align each health bar with its fighter.
+    const vitals = get("player-vitals");
+    if (fighting) {
+      get("duel-meters").prepend(get("health-meter"));
+      get("turn-panel").prepend(get("expedition-potion"));
+    } else {
+      vitals.append(get("health-meter"), get("expedition-potion"));
+    }
+    vitals.hidden = fighting;
+    get("enemy-phase").hidden = !fighting;
     const bossFight = fighting && run.fight.plan.type === "boss";
     screen.dataset.scene = bossFight ? run.fight.plan.enemy.id : run.chapter.id;
     updateExpeditionMusic();
     const chapterNumber = chapters.indexOf(run.chapter) + 1;
-    get("floor").textContent = `Chapter ${chapterNumber} · Floor ${floor} / ${run.chapter.floors}`;
+    const chapterLabel = bossFight ? "Ch." : "Chapter";
+    get("floor").textContent = `${chapterLabel} ${chapterNumber} · Floor ${floor}/${run.chapter.floors}`;
     heading.textContent = label;
     get("combat").hidden = !fighting;
     journey.hidden = fighting;
@@ -911,8 +927,7 @@
     run.fight.consumable = { item, direction: "row" };
     run.fight.selected = null;
     pointer = null;
-    clearTimeout(hintTimeout);
-    for (const tile of tiles) tile.classList.remove("hinted");
+    resetHint();
     previewConsumable(null);
     renderSelection();
     renderCombatConsumables();
@@ -962,11 +977,14 @@
   function updateCombat() {
     const { enemy, cells, combo } = run.fight;
     meter("enemy-health", enemy.health, enemy.maxHealth);
-    setText(get("enemy-phase"), enemy.phase?.name || "Enemy health");
+    const phase = get("enemy-phase");
+    phase.hidden = !enemy.phase;
+    setText(phase, enemy.phase?.name || "");
     const { attack, movesRemaining } = enemy;
     const intent = get("intent");
     intent.classList.toggle("imminent", movesRemaining === 1);
-    setText(intent, `${attack.name} · ${movesRemaining} ${movesRemaining === 1 ? "move" : "moves"}`);
+    setText(intent, attack.name);
+    setText(get("intent-count"), `In ${movesRemaining} ${movesRemaining === 1 ? "move" : "moves"}`);
     const effect = attack.ability === "applyCurse" ? `${attack.curseCount} curses`
       : `${enemy.expectedDamage(cells.filter(tile => tile.cursed).length)} damage`;
     const counter = attack.interruptible ? ` · ${title(attack.interruptCategory)} ×${attack.interruptMatchSize} to stop` : "";
@@ -1356,6 +1374,7 @@
     } finally {
       updateLock(fight, false);
       lastTick = performance.now();
+      boardIdleSince = lastTick;
     }
     if (run.health <= 0) finish("defeat");
     else if (fight.enemy.dead) completeFight();
@@ -1363,7 +1382,7 @@
 
   async function resolveMove(fight, { first, second, item, targets }) {
     fight.selected = null;
-    clearTimeout(hintTimeout);
+    resetHint();
     clearBoardEffect();
     const beforeMove = snapshot();
     const pitch = useMotion() ? boardPitch() : { x: 0, y: 0 };
@@ -1532,6 +1551,7 @@
     }
     const index = eventIndex(event);
     if (!canMove() || index === null) return;
+    resetHint();
     sound?.start();
     focusTile(index);
     if (run.fight.consumable) {
@@ -1596,16 +1616,25 @@
     if (target !== null) focusTile(target);
   });
 
-  function showHint() {
-    if (!canMove() || run.fight.consumable) return;
+  function resetHint() {
+    boardIdleSince = performance.now();
     for (const tile of tiles) tile.classList.remove("hinted");
     clearTimeout(hintTimeout);
+    get("hint-announcement").textContent = "";
+  }
+
+  function showHint(automatic = false) {
+    if (!canMove() || run.fight.consumable) return;
+    resetHint();
     const move = board.validMove(run.fight.cells);
     if (!move) return;
     for (const index of move) tiles[index].classList.add("hinted");
-    const positions = move.map(index => `row ${Math.floor(index / board.width) + 1}, column ${index % board.width + 1}`);
-    announce(`Try swapping ${positions[0]} with ${positions[1]}.`, "hint");
+    if (!automatic) {
+      const positions = move.map(index => `row ${Math.floor(index / board.width) + 1}, column ${index % board.width + 1}`);
+      get("hint-announcement").textContent = `Try swapping ${positions[0]} with ${positions[1]}.`;
+    }
     hintTimeout = setTimeout(() => {
+      get("hint-announcement").textContent = "";
       for (const index of move) tiles[index].classList.remove("hinted");
     }, 2850);
   }
@@ -1614,6 +1643,11 @@
     const now = performance.now();
     const delta = (now - lastTick) / 1000;
     lastTick = now;
+    if (document.hidden || !canMove() || pointer || run.fight.consumable) {
+      boardIdleSince = now;
+    } else if (now - boardIdleSince >= 5000) {
+      showHint(true);
+    }
     if (document.hidden) return;
     if (panel.open && rewardedAd?.remaining > 0) advanceRewardedAd(delta);
     if (menuOpen || panel.open || !run || run.phase === "ended" || run.fight?.locked) return;
@@ -2165,16 +2199,20 @@
     if (panel.open) return;
     rewardedAd = undefined;
     lastTick = performance.now();
+    boardIdleSince = lastTick;
     if (run?.phase === "merchant" && !menuOpen) renderMerchantRoom();
   });
-  document.addEventListener("visibilitychange", () => { lastTick = performance.now(); });
+  document.addEventListener("visibilitychange", () => {
+    lastTick = performance.now();
+    boardIdleSince = lastTick;
+  });
 
   bind(get("start"), start);
   bind(get("continue"), resume);
   bind(get("pause"), pause);
   bind(panelClose, closePanel);
   bind(get("shop"), () => showShop());
-  bind(get("hint"), showHint);
+  bind(get("hint"), () => showHint());
   bind(get("consumable-row"), () => setConsumableDirection("row"));
   bind(get("consumable-column"), () => setConsumableDirection("column"));
   bind(get("cancel-consumable"), () => {

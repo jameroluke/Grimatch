@@ -18,3 +18,5 @@
 - Explain survival resources at their HUD meters. Show when they drain, what happens at zero, and how players can refill them.
 - Put usable expedition consumables on the game screen. Keep combat items near the board and make recovery supplies accessible during exploration.
 - Group healing supplies with Health in every phase. Reserve the board controls for items that target tiles.
+- Keep each health bar beside its fighter with a distinct icon and stable color. Give lantern energy a separate gauge and check low resources, three-digit values, and boss phases together on narrow screens.
+- Show swap hints directly on the tiles. Reserve coordinate instructions for screen readers.

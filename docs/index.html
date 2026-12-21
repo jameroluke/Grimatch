@@ -54,7 +54,7 @@
     <section class="expedition" id="expedition" aria-label="Expedition" hidden>
       <header class="run-header">
         <div class="location">
-          <p class="eyebrow" id="floor">Floor 1</p>
+          <p class="eyebrow"><span id="floor">Floor 1</span><span id="enemy-phase" hidden></span></p>
           <h1 id="location" tabindex="-1">Choose Your Route</h1>
         </div>
         <div class="run-controls">
@@ -65,15 +65,22 @@
 
       <section class="hud card" aria-label="Player resources">
         <div class="hud-body">
-          <h2 class="rail-heading">Survival</h2>
           <div class="hud-vitals">
-            <div class="meter health">
-              <span>Health <strong id="health-text"></strong></span>
-              <progress id="health" aria-label="Health"></progress>
+            <div id="player-vitals">
+              <div class="meter health" id="health-meter">
+                <img class="meter-icon" src="grimatch-assets/inked/keeper-heart.svg" alt="">
+                <span><span class="meter-name" id="health-label">Your HP</span>
+                  <span class="reading"><strong id="health-text"></strong><span id="health-max"></span></span>
+                </span>
+                <progress id="health" aria-label="Your health"></progress>
+              </div>
               <div id="expedition-potion" class="expedition-potion"></div>
             </div>
             <div class="meter lantern" id="lantern-meter">
-              <span><span class="lantern-label">Lantern <span class="lantern-help-mark" aria-hidden="true">?</span></span><strong id="lantern-text"></strong></span>
+              <img class="meter-icon" src="grimatch-assets/inked/lantern-upgrade.webp" alt="">
+              <span><span class="meter-name lantern-label">Lantern <span class="lantern-help-mark" aria-hidden="true">?</span></span>
+                <span class="reading"><strong id="lantern-text"></strong><span id="lantern-max"></span></span>
+              </span>
               <progress id="lantern" aria-label="Lantern energy"></progress>
               <p class="lantern-status" id="lantern-status" role="status">Burns in combat</p>
               <button class="lantern-help" id="lantern-help" type="button" aria-label="How lantern energy works" aria-describedby="lantern-status" aria-haspopup="dialog"></button>
@@ -123,15 +130,20 @@
                 <span class="combat-effect" id="combat-effect"></span>
                 <canvas class="boss-fx" id="boss-fx" width="990" height="300" hidden></canvas>
               </div>
-              <div class="enemy-status">
+              <div class="duel-meters" id="duel-meters">
                 <div class="meter enemy-health">
-                  <span><span id="enemy-phase"></span><strong id="enemy-health-text"></strong></span>
+                  <img class="meter-icon" src="grimatch-assets/inked/foe-skull.svg" alt="">
+                  <span><span class="meter-name">Enemy HP</span>
+                    <span class="reading"><strong id="enemy-health-text"></strong><span id="enemy-health-max"></span></span>
+                  </span>
                   <progress id="enemy-health" aria-label="Enemy health"></progress>
                 </div>
-                <div class="intent">
-                  <span class="intent-label">Next attack</span>
+              </div>
+              <div class="enemy-status" id="turn-panel">
+                <div class="intent" role="group" aria-label="Next enemy attack">
                   <strong id="intent"></strong>
                   <span id="intent-detail"></span>
+                  <span class="intent-count" id="intent-count"></span>
                 </div>
               </div>
             </div>
@@ -156,6 +168,7 @@
           <div class="match-status card">
             <p id="feedback" role="status" aria-atomic="true">Swap adjacent tiles to make a match.</p>
             <button id="hint">Hint</button>
+            <span id="hint-announcement" role="status"></span>
           </div>
         </div>
         <aside class="combat-extras" aria-label="Combat reference">

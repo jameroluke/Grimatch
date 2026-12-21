@@ -253,6 +253,10 @@ body:has(#menu:not([hidden])) .masthead {
 .location h1 { font-family: var(--display-font); font-size: clamp(1.4rem, 5.2vw, 2.2rem); font-weight: 400; line-height: 1.04; text-shadow: 0 2px #0e0c09, 0 1px 10px #000; }
 .location h1:focus { outline: none; }
 .eyebrow { margin-bottom: .2rem; color: var(--gold); font-size: .74rem; font-weight: 800; text-transform: uppercase; letter-spacing: .13em; }
+.location .eyebrow { display: flex; align-items: center; flex-wrap: wrap; }
+#floor, #enemy-phase { white-space: nowrap; }
+#enemy-phase { color: #ffc1b3; }
+#enemy-phase::before { content: "◆"; margin-inline: .55em; color: #e5957c; font-size: .8em; }
 .run-controls { display: flex; align-items: center; gap: .65rem; flex: none; }
 .run-time { display: grid; gap: .12rem; text-align: end; }
 .run-time span { color: var(--muted); font-size: .72rem; font-weight: 700; line-height: 1; text-transform: uppercase; letter-spacing: .08em; }
@@ -263,10 +267,42 @@ body:has(#menu:not([hidden])) .masthead {
 
 #combat { display: grid; gap: .65rem; }
 .hud-body { padding: .65rem .75rem; }
-.hud-body > .rail-heading { display: none; }
-.hud-vitals { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
-.meter > span { display: flex; justify-content: space-between; gap: .28rem; color: var(--muted); font-size: .88rem; font-weight: 700; line-height: 1.2; }
-.meter strong { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; font-weight: 800; }
+.hud-vitals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.4rem; align-items: start; }
+[data-phase="combat"] .hud-vitals { grid-template-columns: minmax(0, 1fr); }
+.meter { min-width: 0; }
+.hud .meter, .duel-meters .meter {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: .45rem;
+  row-gap: .26rem;
+}
+.meter-icon {
+  grid-row: 1 / 3;
+  width: 2rem;
+  height: 2rem;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 1px #0009);
+}
+.meter > span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .18rem;
+  font-size: .96rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.meter-name { color: var(--label); white-space: nowrap; }
+.reading {
+  display: flex;
+  align-items: baseline;
+  font-size: .9rem;
+  color: var(--muted);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+.reading strong { margin-right: .1rem; font-size: 1.18rem; font-weight: 800; color: var(--ink); }
 progress {
   display: block;
   appearance: none;
@@ -283,11 +319,25 @@ progress {
 progress::-webkit-progress-bar { background: var(--surface-inset); }
 progress::-webkit-progress-value { background: var(--bar); transition: width 250ms ease-out; }
 progress::-moz-progress-bar { background: var(--bar); }
-.health { --fill: #6bd699; }
-.health:has(.critical) { --fill: #ff6753; }
-#health-text.critical { color: var(--rose); }
-.lantern { position: relative; --fill: #ffbf61; }
-.lantern-label { display: inline-flex; align-items: center; gap: .3rem; }
+.meter progress {
+  height: .76rem;
+  margin: 0;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #08090c, 0 1px 0 1px #fff2bd40;
+  --bar: linear-gradient(#fff6, transparent 30%, #09091b30 84%, #09091b73), var(--fill);
+}
+.meter progress::-webkit-progress-bar { background: #070e11; }
+.health { --label: #99f3ca; --fill: #36d795; }
+.health.critical .meter-name { color: #ffdb96; }
+.health.critical progress { outline: 1px solid #ffcf77; }
+.lantern { position: relative; --label: #ffda84; --fill: #ffb332; }
+.lantern .meter-icon { width: 2.15rem; height: 2.55rem; grid-row: 1 / 4; }
+.lantern progress {
+  height: .62rem;
+  --bar: linear-gradient(#ffe594, #ffb32b 55%, #cb7313);
+  mask-image: repeating-linear-gradient(to right, black 0 calc(10% - 2px), transparent 0 10%);
+}
+.lantern-label { display: inline-flex; align-items: center; gap: .22rem; }
 .lantern-help-mark {
   display: grid;
   place-content: center;
@@ -299,16 +349,20 @@ progress::-moz-progress-bar { background: var(--bar); }
   font-size: .72rem;
   line-height: 1;
 }
-.lantern-status { margin-top: .26rem; color: var(--muted); font-size: .78rem; line-height: 1.15; }
+.lantern-status { grid-column: 2; color: var(--muted); font-size: .82rem; line-height: 1.1; }
 .lantern[data-light="low"] .lantern-status { color: var(--gold); }
-.lantern[data-light="out"] :is(.lantern-status, strong) { color: var(--rose); }
+.lantern[data-light="out"] .lantern-status { color: #ffce95; font-weight: 800; }
+.lantern[data-light="out"] .meter-icon { filter: grayscale(1) brightness(.75); }
 .lantern-help { position: absolute; z-index: 1; inset: 0; width: 100%; padding: 0; border-color: transparent; background: transparent; }
 .lantern-help:active:not(:disabled) { transform: none; }
 @media (hover: hover) {
   .lantern-help:hover:not(:disabled) { border-color: #b69568; background: #ffcb7912; }
 }
-.enemy-health { --fill: #ef604c; }
-.hud-stats { display: flex; justify-content: space-between; gap: .55rem; margin-top: .5rem; color: var(--muted); font-size: .88rem; }
+.duel-meters .enemy-health { --label: #ffab9f; --fill: #f65353; grid-template-columns: minmax(0, 1fr) auto; }
+.enemy-health .meter-icon { grid-column: 2; }
+.enemy-health > span { flex-direction: row-reverse; }
+.enemy-health progress { transform: scaleX(-1); }
+.hud-stats { display: flex; justify-content: space-between; gap: .55rem; margin-top: .7rem; color: var(--muted); font-size: .88rem; }
 .hud-stats span { display: flex; gap: .35rem; align-items: center; }
 .hud-stats img { object-fit: contain; }
 .hud-stats strong { color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
@@ -622,22 +676,91 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   to { transform: scale(1.25); }
 }
 
-.enemy-status {
+.arena { container: arena / inline-size; }
+.duel-meters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: .65rem;
-  padding: .32rem .65rem;
-  border-block: 1px solid var(--edge);
-  background: linear-gradient(#38262a, #1f1a1e);
+  gap: 1.75rem;
+  padding: .55rem .65rem;
+  border-top: 1px solid #a58250;
+  background: linear-gradient(90deg, #16332f, #0d191b 47%, #20151b 53%, #402026);
+  position: relative;
 }
-.enemy-health strong { white-space: nowrap; }
-.intent { display: grid; gap: .1rem; padding-inline-start: .65rem; border-inline-start: 1px solid var(--edge); }
-.intent-label { color: #efbd7f; font-size: .72rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-.enemy-status:has(.imminent) { background: linear-gradient(95deg, #211b22 28%, #662422); }
-.intent:has(.imminent) .intent-label::before { content: "◆ "; color: #ff8b6e; }
-.intent strong { color: #ffd0b8; font-size: .94rem; font-variant-numeric: lining-nums tabular-nums; }
-#intent-detail { color: var(--muted); font-size: .84rem; line-height: 1.26; }
+.duel-meters::before {
+  position: absolute;
+  content: "";
+  left: 50%;
+  top: 50%;
+  width: 1px;
+  height: 80%;
+  background: linear-gradient(transparent, #c49755, transparent);
+  transform: translate(-50%, -50%);
+}
+.duel-meters::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: .32rem;
+  height: .32rem;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: #c49755;
+}
+.enemy-status {
+  display: flex;
+  align-items: center;
+  padding: .25rem .62rem;
+  border-block: 1px solid #795e43;
+  background: #12191c;
+}
+.intent {
+  flex: 1;
+  display: grid;
+  align-items: center;
+  align-content: center;
+  min-height: 44px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .1rem .42rem;
+  min-width: 0;
+  line-height: 1.12;
+  padding-block: .12rem;
+}
+.intent strong { color: var(--ink); font-size: .95rem; }
+.intent strong::before { content: "Next · "; color: var(--muted); font-weight: 400; }
+#intent-detail { grid-column: 1; color: var(--muted); font-size: .86rem; }
+.intent-count {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--ink);
+  border-left: 1px solid var(--edge);
+  padding: .35rem 0 .35rem .6rem;
+  font-weight: 700;
+  font-size: .93rem;
+}
+.intent:has(.imminent) .intent-count { color: var(--rose); }
+@container arena (max-width: 405px) {
+  .duel-meters { padding: .48rem .52rem; gap: 1.45rem; }
+  .duel-meters .meter { column-gap: .32rem; }
+  .duel-meters .meter-icon { width: 1.65rem; height: 1.65rem; }
+  .duel-meters .meter > span { font-size: .9rem; }
+  .duel-meters .reading { font-size: .82rem; }
+  .duel-meters .reading strong { font-size: 1.07rem; }
+  .enemy-status { padding: .18rem .52rem; }
+  .intent-count { font-size: .85rem; padding-left: .38rem; }
+  #intent-detail { font-size: .82rem; }
+}
+@container arena (max-width: 351px) {
+  .duel-meters { gap: 1.2rem; padding: .3rem .44rem .42rem; }
+  .duel-meters .meter-icon { grid-row: 1; width: 1.26rem; height: 1.26rem; }
+  .duel-meters progress { grid-column: 1 / -1; height: .65rem; }
+  .duel-meters .meter > span { font-size: .82rem; }
+  .duel-meters .reading { font-size: .77rem; }
+  .duel-meters .reading strong { font-size: 1rem; }
+  .intent strong { font-size: .88rem; }
+  .intent strong::before { content: none; }
+  .intent { column-gap: .26rem; }
+}
 
 .board-wrap { display: grid; min-width: 0; gap: .48rem; align-content: start; }
 .combo { display: none; }
@@ -650,7 +773,7 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   border-top: 1px solid var(--edge);
 }
 .combo label { font-size: .9rem; font-weight: 800; }
-.combo progress { margin: 0; height: .42rem; --fill: #ffa543; }
+.combo progress { margin: 0; height: .34rem; --fill: #bd94e5; }
 #combo-tier { min-width: 4.4rem; text-align: end; color: var(--accent); font-size: .85rem; font-weight: 800; }
 .board-frame {
   position: relative;
@@ -687,9 +810,27 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
 .consumable-count { color: var(--gold); }
 .expedition-potion .consumable-control {
   width: 100%;
-  margin-top: .35rem;
-  border-color: #ae6155;
-  background: linear-gradient(#633832, #382222);
+  margin-top: .48rem;
+  border-color: #598576;
+  background: linear-gradient(#224038, #152a27);
+}
+.expedition-potion:has(> button[hidden]) { display: none; }
+.enemy-status .expedition-potion { margin-right: .62rem; }
+.enemy-status .consumable-control {
+  margin-top: 0;
+  grid-template-columns: 22px auto auto;
+  gap: .35rem;
+  padding-inline: .45rem;
+}
+.enemy-status .consumable-name { display: none; }
+.enemy-status .consumable-control::after {
+  content: "Heal";
+  grid-area: 1 / 2;
+}
+@container arena (max-width: 351px) {
+  .enemy-status .expedition-potion { margin-right: .45rem; }
+  .enemy-status .consumable-control { grid-template-columns: 22px auto; padding-inline: .32rem; }
+  .enemy-status .consumable-control::after { display: none; }
 }
 .potion-status { margin-top: .25rem; color: var(--accent); font-size: .92rem; }
 .potion-status:empty { display: none; }
@@ -755,7 +896,7 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   outline-offset: -3px;
   box-shadow: inset 0 0 12px #ffdda349, 0 0 12px #efc56d63;
 }
-.tile.hinted { outline: 2px dashed #fff1ad; outline-offset: -4px; animation: tile-hint 850ms ease-in-out infinite alternate; }
+.tile.hinted { z-index: 1; outline: 2px solid #fff1ad; outline-offset: -4px; animation: tile-hint 950ms ease-in-out 3; }
 .tile.consumable-targeted { z-index: 1; outline: 2px dashed #ffdf91; outline-offset: -4px; filter: brightness(1.3); }
 .tile[data-cursed="true"] { border-color: #ef98f9; }
 .tile[data-cursed="true"]::before { box-shadow: inset 0 0 0 1px #e384e5; }
@@ -777,7 +918,11 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
   animation: tile-spark 155ms ease-out both;
 }
 @keyframes tile-spark { from { transform: scale(.1) rotate(-28deg); } to { opacity: 0; transform: scale(1.45); } }
-@keyframes tile-hint { to { box-shadow: inset 0 0 14px #fff0a673; } }
+@keyframes tile-hint {
+  22% { transform: translateY(-8%); filter: brightness(1.25); }
+  42%, 68% { transform: translateY(0); }
+  54% { transform: translateY(-3%); }
+}
 @keyframes reject { 24%, 68% { transform: translateX(-3px); } 48%, 84% { transform: translateX(3px); } }
 
 #board-effects { position: absolute; z-index: 3; inset: 11% .4rem auto; display: grid; place-items: center; pointer-events: none; }
@@ -804,7 +949,7 @@ body:has(#panel[open]) .fighter-idle { animation-play-state: paused; }
 .match-status { min-height: 52px; display: flex; align-items: center; justify-content: space-between; gap: .55rem; padding: .28rem .32rem .28rem .65rem; }
 .match-status p { color: var(--muted); font-size: .96rem; line-height: 1.3; }
 .match-status p[data-tone] { color: var(--signal); }
-.board-wrap:has(#board[data-resolving="true"]) #feedback[data-tone="hint"] { visibility: hidden; }
+#hint-announcement { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .match-status button { flex: none; min-width: 52px; }
 
 .combat-extras { display: grid; align-content: start; gap: .65rem; min-width: 0; }
@@ -1008,6 +1153,7 @@ dialog::backdrop { background: #13100bce; }
   background: var(--surface-inset);
 }
 .lantern-intro-display img { object-fit: contain; }
+.lantern-intro-display progress { margin-top: .4rem; }
 .lantern-intro-tip { font-size: .92rem; }
 .lantern-rules { display: grid; gap: .8rem; }
 .lantern-rules h3 { margin: 0 0 .18rem; color: var(--gold); font-family: var(--display-font); font-size: 1.14rem; font-weight: 400; }
@@ -1070,28 +1216,25 @@ dialog::backdrop { background: #13100bce; }
   .route-legend ul { grid-template-columns: 1fr; gap: .75rem; }
   .expedition[data-phase="combat"] {
     --board-size: clamp(22rem, calc(88svh - 16rem), 43rem);
-    width: min(100% - 2.5rem, var(--board-size) + 14rem);
+    width: min(100% - 2.5rem, var(--board-size) + 15rem);
     margin-top: .52rem;
-    grid-template-columns: 13.25rem minmax(0, 1fr);
-    grid-template-areas: "heading heading" "hud battlefield" "extras battlefield";
-    grid-template-rows: auto auto 1fr;
+    grid-template-columns: 14.25rem minmax(0, 1fr);
+    grid-template-areas: "heading heading" "hud battlefield" "feedback battlefield" "extras battlefield";
+    grid-template-rows: auto auto auto 1fr;
     gap: .6rem .75rem;
     align-items: start;
   }
   .expedition[data-phase="combat"] > .run-header { grid-area: heading; min-height: 49px; }
   .expedition[data-phase="combat"] > .hud { grid-area: hud; }
-  #combat { display: contents; }
-  .board-wrap { grid-area: battlefield; }
+  #combat, .board-wrap { display: contents; }
+  .battle-chamber { grid-area: battlefield; min-width: 0; }
+  .match-status { grid-area: feedback; }
   .combat-extras { grid-area: extras; }
   .expedition:has(#combat-consumables:not([hidden])) { --board-size: clamp(22rem, calc(88svh - 18.5rem), 40rem); }
   .consumable-items .consumable-control { font-size: .86rem; }
-  .enemy-status { padding-inline: .82rem; }
-  .expedition[data-phase="combat"] .hud-body { padding: .78rem; }
-  .expedition[data-phase="combat"] .hud-body > .rail-heading { display: block; margin-bottom: .65rem; }
-  .expedition[data-phase="combat"] .hud-vitals { grid-template-columns: 1fr; gap: .65rem; }
-  .expedition[data-phase="combat"] .hud-stats { margin-top: .75rem; }
-  .expedition[data-phase="combat"] .hud-stats span { flex: 1; flex-wrap: wrap; gap: .22rem; padding: .34rem; border-radius: 6px; background: var(--surface-inset); }
-  .expedition[data-phase="combat"] .hud-stats strong { margin-left: auto; }
+  .expedition[data-phase="combat"] .hud-body { padding: .85rem .72rem; }
+  .expedition[data-phase="combat"] .hud-stats { margin-top: .95rem; padding-top: .62rem; border-top: 1px solid #ffffff20; }
+  .expedition[data-phase="combat"] .hud-stats span { flex-wrap: wrap; gap: .22rem; }
   .expedition[data-phase="combat"] .combo { padding: .68rem .78rem; }
   .tile-guide { padding: .8rem; }
   .tile-guide ul { display: grid; gap: .35rem; }
@@ -1101,11 +1244,24 @@ dialog::backdrop { background: #13100bce; }
 @media (max-width: 739px) {
   body:has(.expedition[data-phase="combat"]:not([hidden])) .masthead { order: 1; }
   .expedition[data-phase="combat"] { margin-top: .4rem; gap: .35rem; }
-  .expedition[data-phase="combat"] .hud-body { padding-block: .4rem; }
-  .expedition[data-phase="combat"] .combo { padding-block: .24rem; }
-  .expedition[data-phase="combat"] .hud-stats { margin-top: .24rem; }
-  .expedition[data-phase="combat"] .intent-label { display: none; }
-  .intent strong::before { content: "Next · "; color: #efbd7f; }
+  .expedition[data-phase="combat"] .hud-body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 1rem;
+    padding-block: .45rem;
+  }
+  .expedition[data-phase="combat"] .combo { padding-block: .28rem; }
+  .expedition[data-phase="combat"] .hud-stats {
+    flex-direction: column;
+    gap: .28rem;
+    margin: 0;
+    padding-left: .85rem;
+    border-left: 1px solid var(--edge);
+  }
+  .expedition[data-phase="combat"] .eyebrow { font-size: .69rem; letter-spacing: .06em; }
+  .hud-stats strong { margin-left: auto; }
+  .equipped-relics, .potion-status { grid-column: 1 / -1; }
   .board-wrap { gap: .3rem; }
 }
 @media (max-width: 680px) {
@@ -1142,8 +1298,8 @@ dialog::backdrop { background: #13100bce; }
   .run-controls button { padding-inline: .52rem; }
   .location .eyebrow { letter-spacing: .07em; }
   .hud-body { padding: .55rem .58rem; }
-  .enemy-status { padding: .4rem .53rem; }
-  .intent { padding-inline-start: .48rem; }
+  .expedition[data-phase="combat"] .hud-body { column-gap: .65rem; }
+  .expedition[data-phase="combat"] .hud-stats { padding-left: .6rem; }
   .board { --tile-gap: 3px; }
   .consumable-items .consumable-control {
     grid-template-columns: 22px auto;
@@ -1156,6 +1312,24 @@ dialog::backdrop { background: #13100bce; }
   }
 }
 
+@media (max-width: 460px) {
+  .expedition:not([data-phase="combat"]) .hud-vitals { gap: .85rem; }
+  .expedition:not([data-phase="combat"]) .meter { column-gap: .3rem; }
+  .expedition:not([data-phase="combat"]) .meter-icon { grid-row: 1; width: 1.35rem; height: 1.35rem; }
+  .expedition:not([data-phase="combat"]) .meter > span { font-size: .85rem; }
+  .expedition:not([data-phase="combat"]) .meter :is(progress, .lantern-status) { grid-column: 1 / -1; }
+  .hud .reading { font-size: .8rem; }
+  .hud .reading strong { font-size: 1rem; }
+}
+@media (max-width: 359px) {
+  .hud .meter > span { font-size: .8rem; }
+  .hud .lantern-label { gap: .13rem; }
+  .hud .lantern-help-mark { width: .78rem; height: .78rem; font-size: .66rem; }
+  .expedition:not([data-phase="combat"]) .hud-vitals { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+  .expedition:not([data-phase="combat"]) .meter-icon { grid-row: 1 / 3; width: 1.75rem; height: 1.75rem; }
+  .expedition:not([data-phase="combat"]) .meter :is(progress, .lantern-status) { grid-column: 2; }
+}
+
 @media (max-width: 739px) and (max-height: 800px) {
   .expedition[data-phase="combat"] { max-width: max(300px, 100svh - 365px); }
   .expedition[data-phase="combat"] .combat-stage { min-height: 86px; }
@@ -1163,20 +1337,8 @@ dialog::backdrop { background: #13100bce; }
   .expedition[data-phase="combat"] .eyebrow { font-size: .66rem; }
   .expedition[data-phase="combat"] .run-controls { gap: .32rem; }
   .expedition[data-phase="combat"] .run-controls button { padding-inline: .4rem; }
-  .expedition[data-phase="combat"] .hud-body:has(#use-healing-potion:not([hidden])) {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: .7rem;
-  }
-  [data-phase="combat"] .hud-body:has(#use-healing-potion:not([hidden])) .hud-vitals { display: contents; }
-  [data-phase="combat"] .health { grid-row: span 2; }
-  [data-phase="combat"] .hud-stats { gap: .15rem; }
-  [data-phase="combat"] .hud-stats span { gap: .12rem; flex-wrap: wrap; font-size: .8rem; }
-  [data-phase="combat"] .hud-stats img { display: none; }
-  .equipped-relics { grid-column: 1 / -1; }
-  .intent strong, #intent-detail { font-size: .8rem; }
-  .enemy-status { padding: .25rem .38rem; gap: .35rem; }
-  .enemy-status .intent { padding-inline-start: .32rem; }
+  .expedition[data-phase="combat"] .hud-body { padding-block: .32rem; }
+  .expedition[data-phase="combat"] .combo { padding-block: .18rem; }
   .combat-consumables { padding-block: .2rem; }
   .consumable-items .consumable-control { min-height: 44px; padding-block: .1rem; gap: .05rem; }
 }
@@ -1184,7 +1346,7 @@ dialog::backdrop { background: #13100bce; }
 @media (min-width: 740px) and (max-height: 760px) {
   .expedition[data-phase="combat"] .combat-stage { min-height: 96px; aspect-ratio: 3.5; }
   .expedition[data-phase="combat"] .hud-body { padding-block: .5rem; }
-  .expedition[data-phase="combat"] .hud-stats { margin-top: .45rem; }
+  .expedition[data-phase="combat"] .hud-stats { margin-top: .55rem; }
   .expedition[data-phase="combat"] .combo { padding-block: .45rem; }
   .tile-guide { padding-block: .55rem; }
   .tile-guide ul { gap: .18rem; }
