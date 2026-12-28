@@ -46,7 +46,7 @@
   const storageKey = "grimatch.web.v1";
   const lanternIntroKey = "grimatch.web.lantern-intro.v1";
   const shopReserveKey = "grimatch.web.demo-gold.v1";
-  const emptyShopReserve = Object.freeze({ gold: 0, potions: 0, lanternUpgrades: 0,
+  const emptyShopReserve = Object.freeze({ bank: 0, purchased: [], gold: 0, potions: 0, lanternUpgrades: 0,
     ...Object.fromEntries(consumables.map(item => [item.key, 0])),
   });
   const goldPack = 50;
@@ -64,14 +64,35 @@
     { key: "lanternUpgrades", name: "Lantern Upgrade", price: 25, icon: "lantern-upgrade.webp" },
     ...consumables,
   ];
-  const settings = { master: 0.8, music: 0.55, sfx: 0.8, motion: false, contrast: false };
+  const settings = { master: 0.8, music: 0.55, sfx: 0.8, motion: false, contrast: false, unlockAllGear: false };
   const discovered = new Set();
+  // Treasury finds cost roughly one to three early extractions. Premium gear can take two clears.
+  const gearPrices = new Map(content.merchantGear.map(({ item, price }) => {
+    const premium = content.treasuryGear.includes(item) ? 0 : 350;
+    return [item, 25 * (price - 8 + Math.max(0, price - 40)) + premium];
+  }));
+  const gearCatalog = [...new Set([...content.startingGear, ...content.treasuryGear, ...gearPrices.keys()])];
+  const loadout = [...content.gear];
+  // A main-menu test set lasts for one expedition and never replaces the saved build.
+  let debugLoadout;
+  let sessionShopReserve;
+  let purchasedGear = new Set(readShopReserve().purchased);
+  window.addEventListener("storage", event => {
+    if (event.key === shopReserveKey || !event.key) purchasedGear = new Set(readShopReserve().purchased);
+  });
+  const owned = item => content.startingGear.includes(item) || discovered.has(item.id) || purchasedGear.has(item.id);
+  const unlocked = item => settings.unlockAllGear || owned(item);
   let lanternIntroSeen = false;
   try {
     lanternIntroSeen = localStorage.getItem(lanternIntroKey) === "1";
     const saved = JSON.parse(localStorage.getItem(storageKey));
     Object.assign(settings, saved?.settings);
     if (Array.isArray(saved?.discovered)) saved.discovered.forEach(id => discovered.add(id));
+    for (const [slot, item] of loadout.entries()) {
+      const choice = gearCatalog.find(option => option.category === item.category &&
+        option.id === saved?.loadout?.[item.category] && unlocked(option));
+      if (choice) loadout[slot] = choice;
+    }
   } catch {
     // Settings and discoveries remain available for this visit.
   }
@@ -80,7 +101,6 @@
   let menuOpen = true;
   let panelMode;
   let rewardedAd;
-  let sessionShopReserve;
   let startingExpedition = false;
   let freezeExpeditionTimer = false;
   let lastTick = performance.now();
@@ -93,7 +113,8 @@
 
   function save() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ settings, discovered: [...discovered] }));
+      const choices = Object.fromEntries(loadout.map(item => [item.category, item.id]));
+      localStorage.setItem(storageKey, JSON.stringify({ settings, discovered: [...discovered], loadout: choices }));
     } catch {
       // Storage restrictions should leave the game playable.
     }
@@ -106,7 +127,10 @@
       if (saved === null) return emptyShopReserve;
       const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 0;
       const legacyGold = typeof saved === "number" ? saved : saved.gold;
-      return Object.fromEntries(Object.keys(emptyShopReserve).map(key => [key, count(key === "gold" ? legacyGold : saved[key])]));
+      const reserve = { ...emptyShopReserve, gold: count(legacyGold) };
+      if (Array.isArray(saved.purchased)) reserve.purchased = saved.purchased;
+      for (const key of ["bank", ...shopItems.map(item => item.key)]) reserve[key] = count(saved[key]);
+      return reserve;
     } catch {
       return emptyShopReserve;
     }
@@ -349,29 +373,34 @@
     heading.focus({ preventScroll: true });
   }
 
-  async function start(destination) {
-    if (startingExpedition) return;
+  function startingBuild(gear = [...(debugLoadout ?? loadout)], upgrades = 0) {
     const relics = discovered.has(content.bossReward.id) ? { [content.bossReward.id]: 1 } : {};
-    const gear = [...content.gear];
     const modifiers = content.buildModifiers({ gear, relics });
     const maxHealth = 100 + modifiers.maximumHealthBonus;
-    const maxLantern = 100 + modifiers.maximumLanternBonus;
+    const energy = modifiers.maximumLanternBonus + upgrades * lanternUpgradeEnergy;
+    const maxLantern = 100 + energy;
+    return { gear, relics, modifiers, health: maxHealth, maxHealth, maxLantern,
+      lantern: 60 + energy };
+  }
+
+  async function start(destination) {
+    if (startingExpedition) return;
     startingExpedition = true;
     try {
       const reserve = destination
         ? emptyShopReserve
-        : (await changeShopReserve(() => emptyShopReserve)).before;
+        : (await changeShopReserve(({ bank, purchased }) => ({ ...emptyShopReserve, bank, purchased }))).before;
       const { gold, potions, lanternUpgrades } = reserve;
       const packed = consumables.filter(item => reserve[item.key] > 0);
       run = {
         rooms: 0, enemies: 0, gold, potions, earned: 0,
         ...Object.fromEntries(consumables.map(item => [item.key, reserve[item.key]])),
         chaptersCleared: new Set(), debug: Boolean(destination),
-        time: expedition.startingTime, health: maxHealth, maxHealth,
-        lantern: Math.min(maxLantern, 60 + modifiers.maximumLanternBonus), maxLantern,
-        drainElapsed: 0, darknessElapsed: 0, gear, relics, modifiers, discoveries: 0, lastSparkUsed: false,
+        ...startingBuild(undefined, lanternUpgrades), time: expedition.startingTime,
+        drainElapsed: 0, darknessElapsed: 0, discoveries: 0, lastSparkUsed: false,
       };
-      upgradeLantern(lanternUpgrades);
+      debugLoadout = undefined;
+      updateKeeperAppearance();
       renderEquippedRelics();
       const supplies = [gold && `${gold} gold`, potions && `${potions} healing ${potions === 1 ? "potion" : "potions"}`,
         lanternUpgrades && `+${lanternUpgrades * lanternUpgradeEnergy} lantern capacity`,
@@ -520,22 +549,34 @@
     return frame;
   }
 
-  function discover(relic) {
-    if (run.debug || discovered.has(relic.id)) return;
-    discovered.add(relic.id);
+  function discover(item) {
+    if (run.debug || discovered.has(item.id)) return;
+    discovered.add(item.id);
     run.discoveries++;
     save();
   }
 
-  function refreshRunModifiers() {
-    const previous = run.modifiers;
-    run.modifiers = content.buildModifiers({ gear: run.gear, relics: run.relics });
-    const healthGain = run.modifiers.maximumHealthBonus - previous.maximumHealthBonus;
-    const lanternGain = run.modifiers.maximumLanternBonus - previous.maximumLanternBonus;
-    run.maxHealth += healthGain;
-    run.maxLantern += lanternGain;
-    run.health = Math.min(run.maxHealth, run.health + Math.max(0, healthGain));
-    run.lantern = Math.min(run.maxLantern, run.lantern + Math.max(0, lanternGain));
+  function refreshRunModifiers(build = run) {
+    const previous = build.modifiers;
+    build.modifiers = content.buildModifiers(build);
+    const healthGain = build.modifiers.maximumHealthBonus - previous.maximumHealthBonus;
+    const lanternGain = build.modifiers.maximumLanternBonus - previous.maximumLanternBonus;
+    build.maxHealth += healthGain;
+    build.maxLantern += lanternGain;
+    build.health = Math.min(build.maxHealth, build.health + Math.max(0, healthGain));
+    build.lantern = Math.min(build.maxLantern, build.lantern + Math.max(0, lanternGain));
+  }
+
+  function updateKeeperAppearance() {
+    GrimatchKeeper.dress(fighters.keeper, run.gear);
+    get("lantern-meter").querySelector(".meter-icon").src = run.gear.find(item => item.category === "lantern").icon;
+  }
+
+  function equipForRun(item) {
+    const slot = run.gear.findIndex(current => current.category === item.category);
+    run.gear[slot] = item;
+    refreshRunModifiers();
+    updateKeeperAppearance();
   }
 
   function acquireRelic(relic, { recordDiscovery = true } = {}) {
@@ -602,11 +643,40 @@
     const showEvent = () => {
       run.phase = "event";
       showFrame(room.title, run.floor);
-      journey.replaceChildren(el("p", "event", reward.message),
-        button("Continue Deeper", () => showRoute(), "primary"));
+      journey.replaceChildren(el("p", "event", reward.message));
+      const cache = room.type === "treasure" && !run.debug ? discoverEquipment() : null;
+      journey.append(cache ?? button("Continue Deeper", () => showRoute(), "primary"));
     };
     if (room.type === "treasure") showRelics(showEvent, reward.message);
     else showEvent();
+  }
+
+  function discoverEquipment() {
+    const finds = content.treasuryGear.filter(item => !owned(item));
+    if (!finds.length) return null;
+    const found = finds[Math.floor(Math.random() * finds.length)];
+    discover(found);
+    return equipmentCache(found);
+  }
+
+  function equipmentCache(found) {
+    const current = run.gear.find(item => item.category === found.category);
+    if (current === found) {
+      return button(`${found.name} unlocked permanently · Continue`, () => showRoute(), "primary");
+    }
+    const cache = el("section", "gear-cache card");
+    cache.dataset.item = found.id;
+    cache.append(el("h2", "rail-heading", "Equipment unlocked"),
+      catalogItem(found, title(found.category)),
+      el("p", "", "Permanently unlocked. Equip now or keep your current gear."),
+      catalogItem(current, "Currently equipped"),
+      runComparison(found),
+      button(`Equip ${found.name}`, () => {
+        equipForRun(found);
+        showRoute(`${found.name} equipped for this expedition.`);
+      }, "primary"),
+      button(`Keep ${current.name}`, () => showRoute(`${found.name} unlocked for future expeditions.`)));
+    return cache;
   }
 
   function merchantBlock(offer) {
@@ -623,9 +693,7 @@
     let message = `Purchased ${item.name}.`;
     if (kind === "relic") acquireRelic(item);
     else if (kind === "gear") {
-      const slot = run.gear.findIndex(equipped => equipped.category === item.category);
-      run.gear[slot] = item;
-      refreshRunModifiers();
+      equipForRun(item);
       message = `${item.name} equipped for this expedition.`;
     } else {
       const supplies = content.resolveRoom("merchant", run, run.modifiers);
@@ -651,8 +719,12 @@
     const controls = [];
     const refresh = () => {
       setText(gold, `${run.gold} gold`);
-      for (const { offer, purchase } of controls) {
+      for (const { offer, purchase, comparison } of controls) {
         const blocked = merchantBlock(offer);
+        if (comparison) {
+          comparison.hidden = offer.sold;
+          if (!offer.sold) comparison.replaceChildren(runComparison(offer.item));
+        }
         purchase.disabled = Boolean(blocked);
         purchase.title = blocked;
         setText(purchase, blocked && blocked !== "Insufficient gold" ? blocked : `Buy · ${offer.price} gold`);
@@ -660,7 +732,7 @@
       }
     };
 
-    market.append(purse, el("p", "merchant-note", "Relics apply at once. Equipment replaces the item in its slot for this expedition."), status);
+    market.append(purse, el("p", "merchant-note", "Merchant gear lasts one expedition. Unlock permanent gear in the Shop or in Treasuries."), status);
     for (const [kind, heading] of [["relic", "Relics"], ["gear", "Equipment"], ["supplies", "Recovery"]]) {
       const section = el("section", "merchant-section");
       section.append(el("h2", "shop-heading", heading));
@@ -668,14 +740,19 @@
       if (!offers.length) section.append(el("p", "merchant-note", "No offers available."));
       for (const offer of offers) {
         const { item } = offer;
-        const detail = kind === "gear" ? `${title(item.category)} · ${item.description}` : item.description;
+        const detail = kind === "gear"
+          ? `Replaces ${run.gear.find(current => current.category === item.category).name}. ${item.description}`
+          : item.description;
         const purchase = button("", () => {
           if (run !== owner || run.phase === "ended" || merchantBlock(offer)) return;
           setText(status, buyMerchantOffer(offer));
           refresh();
         });
-        controls.push({ offer, purchase });
-        section.append(shopOffer(item.name, detail, purchase, item.icon));
+        const row = shopOffer(item.name, detail, purchase, item.icon);
+        const comparison = kind === "gear" ? el("div", "merchant-comparison") : null;
+        if (comparison) row.append(comparison);
+        controls.push({ offer, purchase, comparison });
+        section.append(row);
       }
       market.append(section);
     }
@@ -751,6 +828,7 @@
   }
 
   function finish(reason, message) {
+    if (run.phase === "ended") return;
     const victory = run.chaptersCleared.size === chapters.length ? "Dungeon Conquered" : "Expedition Complete";
     const headings = { defeat: "The Keeper Has Fallen", timeout: "Time Ran Out",
       extracted: "Expedition Extracted", victory };
@@ -773,11 +851,14 @@
       stat.append(el("strong", "", value));
       stats.append(stat);
     }
+    const rate = { victory: 100, extracted: 75, defeat: 25, timeout: 25 }[reason];
+    const payout = Math.floor(run.gold * rate / 100);
+    const receipt = shopBalance(`Gold bank · ${rate}% retained`, payout);
     const actions = el("div", "cards");
     if (fallenRun) {
       const continueButton = button("Watch Ad to Continue", () => watchSimulatedAd({
         reward: "revive in this fight",
-        onComplete: () => reviveExpedition(fallenRun),
+        onComplete: () => reviveExpedition(fallenRun, payout),
         onSkip: () => {
           panel.close();
           continueButton.focus();
@@ -786,13 +867,25 @@
       actions.append(continueButton);
     }
     actions.append(button("New Expedition", start, fallenRun ? undefined : "primary"), button("Main Menu", showMenu));
-    result.append(stats, actions);
+    result.append(stats, receipt, actions);
     journey.replaceChildren(result);
+    // Settle before allowing another expedition, a shop purchase or a revive.
+    actions.inert = true;
+    changeShopReserve(reserve => ({ ...reserve, bank: reserve.bank + payout })).then(({ after }) => {
+      setText(receipt.querySelector("strong"), `+${payout} · ${after.bank} total`);
+      actions.inert = false;
+    });
   }
 
-  function reviveExpedition(fallenRun) {
-    panel.close();
+  async function reviveExpedition(fallenRun, payout) {
     if (run !== fallenRun || run.phase !== "ended") return;
+    panelClose.disabled = true;
+    // Return the defeat deposit to the run. Another tab may already have spent some.
+    const { before } = await changeShopReserve(reserve => ({
+      ...reserve, bank: Math.max(0, reserve.bank - payout),
+    }));
+    run.gold -= Math.max(0, payout - before.bank);
+    panel.close();
     run.health = Math.ceil(run.maxHealth / 2);
     if (run.lantern < reviveLantern) {
       run.lantern = Math.min(run.maxLantern, reviveLantern);
@@ -1076,7 +1169,8 @@
   function animatePose(fighter, pose, motion, move) {
     if (!pose || !motion) return [];
     const image = fighter.querySelector(`.fighter-pose[data-pose="${pose}"]`);
-    if (!image.complete || !image.naturalWidth) return [];
+    const sprite = image.querySelector("img") ?? image;
+    if (!sprite.complete || !sprite.naturalWidth) return [];
     const idle = fighter.querySelector(".fighter-idle");
     const { delay, duration } = motion.effect.getTiming();
     const windup = move && pose === "strike" && fighter.querySelector('[data-pose="windup"]');
@@ -1180,7 +1274,8 @@
   function applyTileEffect(category, amount, matchTier) {
     const { enemy } = run.fight;
     const mods = run.modifiers;
-    const multiplier = { sword: mods.swordDamageMultiplier, magic: mods.magicDamageMultiplier, gold: mods.goldMultiplier };
+    const multiplier = { sword: mods.swordDamageMultiplier, magic: mods.magicDamageMultiplier,
+      shield: mods.shieldMultiplier, gold: mods.goldMultiplier };
     const value = round(amount * (multiplier[category] || 1));
 
     let criticalHit = false;
@@ -1639,6 +1734,10 @@
     }, 2850);
   }
 
+  function darknessDamage(modifiers) {
+    return round(expedition.darknessDamage * modifiers.incomingDamageMultiplier * modifiers.darknessMultiplier);
+  }
+
   function tick() {
     const now = performance.now();
     const delta = (now - lastTick) / 1000;
@@ -1679,7 +1778,7 @@
       while (run.darknessElapsed >= expedition.darknessDamageInterval) {
         run.darknessElapsed -= expedition.darknessDamageInterval;
         const before = snapshot();
-        const damage = round(expedition.darknessDamage * run.modifiers.incomingDamageMultiplier);
+        const damage = darknessDamage(run.modifiers);
         run.health = Math.max(0, run.health - damage);
         const message = `Darkness deals ${damage} damage.`;
         log(message);
@@ -1712,6 +1811,7 @@
     const closeLabels = {
       "rewarded-ad": "Skip Ad", "lantern-intro": "Skip", "pause-shop": "Back", "pause-equipment": "Back",
       checkout: "Back", "pause-checkout": "Back", debug: "Back", "pause-debug": "Back",
+      armorer: "Back", "pause-armorer": "Back",
       "debug-merchant": "Back", "pause-debug-merchant": "Back",
       "debug-consumables": "Back", "pause-debug-consumables": "Back",
     };
@@ -1726,7 +1826,7 @@
   function showLanternIntro() {
     const display = el("div", "lantern-intro-display");
     const image = el("img");
-    image.src = `${inkedArtPath}lantern-upgrade.webp`;
+    image.src = get("lantern-meter").querySelector(".meter-icon").src;
     image.alt = "";
     image.width = 48;
     image.height = 48;
@@ -1804,8 +1904,8 @@
       const { onSkip } = rewardedAd;
       rewardedAd = undefined;
       onSkip();
-    } else if (panelMode === "checkout" || panelMode === "pause-checkout") {
-      showShop(panelMode === "pause-checkout");
+    } else if (["checkout", "pause-checkout", "armorer", "pause-armorer"].includes(panelMode)) {
+      showShop(panelMode.startsWith("pause-"));
     } else if (["debug-merchant", "pause-debug-merchant", "debug-consumables", "pause-debug-consumables"].includes(panelMode)) {
       showDebugSettings(panelMode.startsWith("pause-"));
     } else if (panelMode === "debug" || panelMode === "pause-debug") {
@@ -1837,40 +1937,118 @@
   }
 
   async function buyShopItem(item, fromPause) {
-    let bought = false;
-    if (fromPause) {
-      if (run.gold >= item.price) {
-        run.gold -= item.price;
-        if (item.key === "lanternUpgrades") upgradeLantern();
-        else run[item.key]++;
-        updateHud();
-        renderCombatConsumables();
-        bought = true;
+    if (panelBody.inert) return;
+    panelClose.disabled = true;
+    panelBody.inert = true;
+    const { before, after } = await changeShopReserve(reserve => {
+      const gold = fromPause ? run.gold : reserve.gold;
+      const fromBank = Math.max(0, item.price - gold);
+      if (reserve.bank < fromBank) return reserve;
+      const next = { ...reserve, bank: reserve.bank - fromBank };
+      if (!fromPause) {
+        next.gold = Math.max(0, gold - item.price);
+        next[item.key]++;
       }
-    } else {
-      panelClose.disabled = true;
-      panelBody.inert = true;
-      const { before, after } = await changeShopReserve(reserve => reserve.gold >= item.price
-        ? { ...reserve, gold: reserve.gold - item.price, [item.key]: reserve[item.key] + 1 }
-        : reserve);
-      bought = before !== after;
+      return next;
+    });
+    const bought = before !== after;
+    if (bought && fromPause) {
+      run.gold = Math.max(0, run.gold - item.price);
+      if (item.key === "lanternUpgrades") upgradeLantern();
+      else run[item.key]++;
+      updateHud();
+      renderCombatConsumables();
     }
     if (bought) sound?.play("loot");
     const destination = !fromPause ? "packed for the next expedition" : item.key === "lanternUpgrades" ? "applied" : "added to your pack";
     showShop(fromPause, bought ? `${item.name} ${destination}.` : `You need ${item.price} gold for ${item.name}.`);
   }
 
+  function showEquipmentShop(fromPause) {
+    const balance = shopBalance("Gold bank", readShopReserve().bank);
+    const picker = el("div", "debug-picker");
+    const select = el("select");
+    select.id = "shop-collection";
+    const label = el("label", "", "Collection");
+    label.htmlFor = select.id;
+    const groups = new Map();
+    for (const [item] of [...gearPrices].sort((a, b) => a[1] - b[1])) {
+      const id = item.setId || "legacy";
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id).push(item);
+    }
+    for (const [id] of groups) select.append(new Option("", id));
+    picker.append(label, select);
+    const list = el("div", "merchant-section");
+    const status = el("p", "shop-status");
+    status.setAttribute("role", "status");
+
+    async function purchase(item) {
+      if (panelBody.inert) return;
+      panelBody.inert = panelClose.disabled = true;
+      const price = gearPrices.get(item);
+      // Write the unlock and debit together, checking the latest balance under the shop lock.
+      const { before, after } = await changeShopReserve(reserve => {
+        if (owned(item) || reserve.purchased.includes(item.id) || reserve.bank < price) return reserve;
+        return { ...reserve, bank: reserve.bank - price, purchased: [...reserve.purchased, item.id] };
+      });
+      purchasedGear = new Set(after.purchased);
+      panelBody.inert = panelClose.disabled = false;
+      if (before !== after) sound?.play("loot");
+      render();
+      setText(status, before !== after ? `${item.name} unlocked. Equip it from the main menu.`
+        : owned(item) ? "Already owned." : "Not enough banked gold.");
+      select.focus();
+    }
+
+    function render() {
+      const { bank } = readShopReserve();
+      setText(balance.querySelector("strong"), `${bank} gold`);
+      setText(status, "");
+      for (const option of select.options) {
+        const items = groups.get(option.value);
+        const name = content.gearSets[option.value]?.name ?? "Merchant classics";
+        setText(option, `${name} · ${items.filter(owned).length}/${items.length} owned`);
+      }
+      const set = content.gearSets[select.value];
+      list.replaceChildren();
+      if (set) {
+        const perks = el("div", "debug-set-preview");
+        for (const bonus of set.bonuses) perks.append(el("span", "", `${bonus.pieces} pc · ${bonus.description}`));
+        list.append(perks);
+      }
+      for (const item of groups.get(select.value)) {
+        const price = gearPrices.get(item);
+        const have = owned(item);
+        const buy = button(have ? "Owned" : `Unlock · ${price} gold`, () => purchase(item));
+        buy.disabled = have || bank < price;
+        buy.setAttribute("aria-label", have ? `${item.name} owned` : `Unlock ${item.name} for ${price} banked gold`);
+        if (!have && bank < price) buy.append(el("small", "bank-cost", `Need ${price - bank} more`));
+        list.append(shopOffer(item.name, `${title(item.category)} · ${item.description}`, buy, item.icon));
+      }
+    }
+    select.addEventListener("change", render);
+    render();
+    showPanel(fromPause ? "pause-armorer" : "armorer", "Permanent Equipment", balance,
+      el("p", "debug-note", "Spend banked gold to keep gear forever. Choose your loadout in Equipment before your next expedition."),
+      picker, status, list);
+  }
+
   function showShop(fromPause = false, message = "") {
     if (startingExpedition) return;
     const reserve = readShopReserve();
     const supplies = fromPause ? run : reserve;
+    const modifiers = fromPause ? run.modifiers : startingBuild().modifiers;
     const status = el("p", "shop-status", message);
     status.setAttribute("role", "status");
     const offers = shopItems.map(item => {
       const purchase = button(`Buy · ${item.price} gold`, () => buyShopItem(item, fromPause));
       purchase.setAttribute("aria-label", `Buy ${item.name} for ${item.price} gold`);
-      purchase.disabled = supplies.gold < item.price;
-      const healing = round(potionHealing * (fromPause ? run.modifiers.healingMultiplier : 1));
+      purchase.disabled = supplies.gold + reserve.bank < item.price;
+      if (!purchase.disabled && item.price > supplies.gold) {
+        purchase.append(el("small", "bank-cost", `${item.price - supplies.gold} from bank`));
+      }
+      const healing = round(potionHealing * modifiers.healingMultiplier);
       let detail = item.key === "potions" ? `Restores ${healing} health when used.` : item.description;
       if (item.key === "lanternUpgrades") detail = `Adds ${lanternUpgradeEnergy} lantern capacity and energy.`;
       if (item.key !== "lanternUpgrades" || !fromPause) detail += ` Packed: ${supplies[item.key]}.`;
@@ -1893,7 +2071,10 @@
     if (fromPause) funding.append(shopBalance("Gold for next expedition", reserve.gold));
     funding.append(pack, reward);
     showPanel(fromPause ? "pause-shop" : "shop", "Shop",
+      shopBalance("Gold bank", reserve.bank),
+      button("Permanent Equipment", () => showEquipmentShop(fromPause), "primary"),
       shopBalance(fromPause ? "Expedition gold" : "Gold for next expedition", supplies.gold),
+      el("p", "debug-note", "Supplies use expedition gold first, then banked gold. Keep 100% on victory, 75% on extraction and 25% on defeat or timeout."),
       el("h3", "shop-heading", "Expedition Supplies"), ...offers, status, funding);
   }
 
@@ -2036,6 +2217,83 @@
     return picker;
   }
 
+  function equipDebugGear(gear) {
+    const previousArmor = run.modifiers.startingArmor;
+    run.gear = gear;
+    refreshRunModifiers();
+    updateKeeperAppearance();
+    if (run.phase === "combat") {
+      run.armor = Math.max(0, run.armor + run.modifiers.startingArmor - previousArmor);
+      updateCombat();
+    }
+    const cache = journey.querySelector(".gear-cache");
+    if (run.phase === "event" && cache) {
+      const found = content.treasuryGear.find(item => item.id === cache.dataset.item);
+      cache.replaceWith(equipmentCache(found));
+    }
+    updateHud();
+  }
+
+  function debugSetPicker(activeRun, gearToggle) {
+    const picker = el("div", "debug-picker");
+    const select = el("select");
+    select.id = "debug-set";
+    const label = el("label", "", "Equipment Set");
+    label.htmlFor = select.id;
+    select.append(new Option("Choose a set", ""));
+    const currentGear = () => activeRun?.gear ?? debugLoadout ?? loadout;
+    for (const [id, set] of Object.entries(content.gearSets)) {
+      select.append(new Option(set.name, id));
+    }
+    const preview = el("div", "debug-set-preview");
+    preview.id = "debug-set-preview";
+    select.setAttribute("aria-describedby", preview.id);
+    const status = el("p", "debug-note");
+    status.setAttribute("role", "status");
+    const equip = button("Equip Full Set", () => {
+      const gear = content.gear.map(slot => gearCatalog.find(item =>
+        item.setId === select.value && item.category === slot.category));
+      if (!select.value || !gear.every(Boolean)) return;
+      if (activeRun) equipDebugGear(gear);
+      else debugLoadout = gear;
+      refresh();
+      select.focus();
+    }, "primary");
+    const reset = button("Use Saved Gear", () => {
+      debugLoadout = undefined;
+      selectCurrentSet();
+      select.focus();
+    });
+    function selectCurrentSet() {
+      const gear = currentGear();
+      const id = gear[0].setId;
+      select.value = id && gear.every(item => item.setId === id) ? id : "";
+      refresh();
+    }
+    function refresh() {
+      const set = content.gearSets[select.value];
+      const wearing = set && currentGear().every(item => item.setId === select.value);
+      preview.replaceChildren();
+      if (set) {
+        for (const bonus of set.bonuses) {
+          preview.append(el("span", "", `${bonus.pieces} pc · ${bonus.description}`));
+        }
+      }
+      equip.disabled = !set || Boolean(wearing);
+      reset.hidden = Boolean(activeRun) || !debugLoadout;
+      const scope = activeRun ? "this expedition" : "the next expedition";
+      setText(status, wearing ? `${set.name} · 4/4 equipped for ${scope}. Both bonuses active.`
+        : `Equips all four pieces for ${scope} without changing your saved gear.`);
+    }
+    select.addEventListener("change", refresh);
+    gearToggle.addEventListener("change", selectCurrentSet);
+    selectCurrentSet();
+    const actions = el("div", "debug-set-actions");
+    actions.append(reset, equip);
+    picker.append(label, select, preview, status, actions);
+    return picker;
+  }
+
   function debugDestinationPicker(report) {
     const picker = el("div", "debug-picker");
     const select = el("select");
@@ -2070,6 +2328,10 @@
       panel.close();
       if (!run || run.phase === "ended") start(destination);
       else {
+        if (menuOpen && debugLoadout) {
+          equipDebugGear(debugLoadout);
+          debugLoadout = undefined;
+        }
         run.debug = true;
         enterChapter(destination);
       }
@@ -2144,6 +2406,19 @@
       setLanternIntroSeen(false);
       report("The lantern tutorial will appear before your next fight.");
     });
+    const gearToggle = el("input");
+    gearToggle.type = "checkbox";
+    gearToggle.checked = settings.unlockAllGear;
+    gearToggle.addEventListener("change", () => {
+      settings.unlockAllGear = gearToggle.checked;
+      loadout.forEach((item, slot) => {
+        if (!unlocked(item)) loadout[slot] = content.gear[slot];
+      });
+      save();
+      report(gearToggle.checked ? "All equipment available for your next expedition." : "Normal equipment unlocks restored.");
+    });
+    const gearLabel = el("label", "", "Unlock All Equipment");
+    gearLabel.append(gearToggle);
     const merchant = button("Open Merchant", () => {
       const stock = activeRun.merchantStock
         || (activeRun.debugMerchantStock ??= content.merchantStock(activeRun.gear, activeRun.relics));
@@ -2162,7 +2437,9 @@
     const availability = !activeRun ? "Start or resume an expedition to test its resources."
       : activeRun.phase === "combat" ? "Test Defeat opens the defeat screen for this fight." : "Test Defeat is available during combat.";
     showPanel(fromPause ? "pause-debug" : "debug", "Debug Settings", timerLabel,
-      el("p", "debug-note", "The timer setting applies until you reload the page."), actions,
+      el("p", "debug-note", "The timer setting applies until you reload the page."), gearLabel,
+      el("p", "debug-note", "Choose any gear in Main Menu → Equipment, including merchant items. This setting stays on until you turn it off."),
+      debugSetPicker(activeRun, gearToggle), actions,
       el("p", "debug-note", availability), debugDestinationPicker(report), debugRelicPicker(activeRun, report), status);
   }
 
@@ -2178,10 +2455,221 @@
     return row;
   }
 
+  // Compare the actual combined modifiers, including relics and packed upgrades.
+  function buildStats(build) {
+    const m = build.modifiers;
+    return [
+      ["Max HP", build.maxHealth],
+      ["Armor per fight", m.startingArmor],
+      ["Energy", build.lantern, "pair", build.maxLantern],
+      ["Sword damage", m.swordDamageMultiplier, "percent"],
+      ["Magic damage", m.magicDamageMultiplier, "percent"],
+      ["Shield gain", m.shieldMultiplier, "percent"],
+      ["Healing", m.healingMultiplier, "percent"],
+      ["Magic Bolt chance", m.arcaneSpecialChance, "percent"],
+      ["Enemy damage taken", m.incomingDamageMultiplier, "cost"],
+      [`Darkness per ${expedition.darknessDamageInterval}s`, darknessDamage(m), "damage"],
+      ["Lantern drain", m.lanternDrainMultiplier, "cost"],
+      ["Gold gain", m.goldMultiplier, "percent"],
+      ["Combo time", m.comboTimeMultiplier, "percent"],
+    ];
+  }
+
+  function statRows(current, preview, changesOnly = false) {
+    const next = buildStats(preview);
+    const rows = el("div", "stat-rows");
+    buildStats(current).forEach(([name, before, type, capacity], i) => {
+      const [, after, , nextCapacity] = next[i];
+      const format = (value, max) => type === "pair" ? `${value}/${max}`
+        : type === "damage" ? `${value} HP` : type ? `${Math.round(value * 1000) / 10}%` : String(value);
+      const oldValue = format(before, capacity);
+      const newValue = format(after, nextCapacity);
+      if (changesOnly && oldValue === newValue) return;
+      const row = el("div", "stat-row");
+      row.append(el("span", "", name), el("span", "stat-before", oldValue));
+      if (oldValue !== newValue) {
+        const gain = type === "cost" || type === "damage" ? after < before : (nextCapacity ?? after) > (capacity ?? before);
+        row.classList.add(gain ? "gain" : "loss");
+        row.append(el("span", "stat-arrow", "→"), el("strong", "", newValue));
+      }
+      rows.append(row);
+    });
+    return rows;
+  }
+
+  function setSummary(equipped, gear, item, compact = false) {
+    const before = content.setCounts(equipped);
+    const after = content.setCounts(gear);
+    const summary = el("section", "gear-sets");
+    const ids = new Set([item.setId, ...Object.keys(after), ...Object.keys(before)]);
+    for (const id of ids) {
+      if (!id) continue;
+      const count = after[id] || 0;
+      const previous = before[id] || 0;
+      // Always explain the selected set. Keep unrelated single pieces out of the summary.
+      if (id !== item.setId && Math.max(count, previous) < 2) continue;
+      if (compact && count === previous) continue;
+      const set = content.gearSets[id];
+      const line = el("div", "gear-set");
+      const progress = previous === count ? count : `${previous} → ${count}`;
+      line.append(el("strong", "", `${set.name} · ${progress}/4`));
+      for (const bonus of set.bonuses) {
+        const wasActive = previous >= bonus.pieces;
+        const active = count >= bonus.pieces;
+        const state = active ? wasActive ? "Active" : "Gain" : wasActive ? "Lose" : "Locked";
+        const tier = el("span", `set-tier ${state.toLowerCase()}`);
+        tier.append(el("b", "", `${bonus.pieces} pc`), el("span", "", bonus.description),
+          el("small", "", state));
+        line.append(tier);
+      }
+      summary.append(line);
+    }
+    if (!compact) {
+      const heading = el("h3", "gear-heading", "Set bonuses");
+      if (!summary.childElementCount) {
+        summary.append(el("p", "", "Wear 2 or 4 pieces of the same set to unlock bonuses."));
+      }
+      summary.prepend(heading);
+    }
+    return summary;
+  }
+
+  function runComparison(item) {
+    const gear = run.gear.map(current => current.category === item.category ? item : current);
+    const preview = { ...run, gear };
+    refreshRunModifiers(preview);
+    const comparison = el("div");
+    comparison.append(statRows(run, preview, true), setSummary(run.gear, gear, item, true));
+    return comparison;
+  }
+
   function showEquipment(fromPause = false) {
-    const equipped = run && run.phase !== "ended" ? run.gear : content.gear;
-    showPanel(fromPause ? "pause-equipment" : "equipment", "Equipment",
-      ...equipped.map(item => catalogItem(item, title(item.category))));
+    const equipped = fromPause ? run.gear : debugLoadout ?? loadout;
+    const upgrades = fromPause ? 0 : readShopReserve().lanternUpgrades;
+    const armory = el("div", "armory");
+    const stage = el("div", "gear-stage");
+    const portrait = el("div", "gear-portrait");
+    portrait.setAttribute("role", "img");
+    const keeper = el("span", "keeper-pose");
+    keeper.append(fighters.keeper.querySelector(".fighter-idle img").cloneNode());
+    portrait.append(keeper);
+    stage.append(portrait);
+
+    const stats = el("section", "gear-stats");
+    const statsHeading = el("h3", "gear-heading");
+    const expand = button("All stats", () => {
+      const expanded = stats.classList.toggle("expanded");
+      expand.setAttribute("aria-expanded", expanded);
+      setText(expand, expanded ? "Less" : "All stats");
+    }, "stats-toggle");
+    expand.setAttribute("aria-expanded", "false");
+    const rack = el("section", "gear-rack");
+    const heading = el("h3", "gear-heading");
+    const rackHeader = el("div", "gear-rack-header");
+    const pageLabel = el("span");
+    pageLabel.setAttribute("aria-live", "polite");
+    let changePage;
+    const previous = button("‹", () => changePage(-1));
+    const nextPage = button("›", () => changePage(1));
+    previous.setAttribute("aria-label", "Previous equipment page");
+    nextPage.setAttribute("aria-label", "Next equipment page");
+    const pageSize = 4;
+    rackHeader.append(heading);
+    if (!fromPause) rackHeader.append(previous, pageLabel, nextPage);
+    const choices = el("div", "gear-choices");
+    const detail = el("div", "gear-detail");
+    detail.setAttribute("role", "status");
+    const sets = el("div", "gear-set-panel");
+    sets.setAttribute("aria-live", "polite");
+    rack.append(rackHeader, choices);
+    armory.append(stage, rack, stats, sets, detail);
+    const controls = equipped.map((item, index) => {
+      const control = button("", () => selectSlot(index), "gear-slot");
+      control.append(el("img"), el("span", "", title(item.category)));
+      control.firstElementChild.alt = "";
+      stage.append(control);
+      return control;
+    });
+
+    function selectSlot(index) {
+      const selected = equipped[index];
+      const options = fromPause ? equipped : gearCatalog.filter(item => item.category === selected.category);
+      setText(heading, fromPause ? "Equipped" : title(selected.category));
+      choices.replaceChildren();
+      for (const [position, item] of options.entries()) {
+        const choice = button("", () => {
+          if (!fromPause) return preview(item);
+          selectSlot(position);
+          choices.children[position].focus({ preventScroll: true });
+        }, "gear-choice");
+        const icon = el("img");
+        icon.src = item.icon;
+        icon.alt = "";
+        const price = gearPrices.get(item);
+        const state = fromPause ? title(item.category) : item === selected ? "Equipped"
+          : owned(item) ? "Owned" : price ? `${price} gold` : "Treasury";
+        if (price && !fromPause && !owned(item)) choice.title = `Shop · ${price} banked gold to own`;
+        if (item !== selected && !unlocked(item)) choice.classList.add("locked");
+        choice.append(icon, el("strong", "", item.name));
+        if (item.setId) choice.append(el("span", "gear-family", content.gearSets[item.setId].name));
+        choice.append(el("span", "gear-action", state));
+        choices.append(choice);
+      }
+
+      function preview(item) {
+        const comparing = item !== selected;
+        const current = fromPause ? run : startingBuild(equipped, upgrades);
+        const gear = equipped.map((piece, i) => i === index ? item : piece);
+        const next = comparing ? startingBuild(gear, upgrades) : current;
+        GrimatchKeeper.dress(armory, gear);
+        controls.forEach((control, i) => {
+          control.setAttribute("aria-pressed", i === index);
+          control.firstElementChild.src = gear[i].icon;
+          control.title = `${title(gear[i].category)} · ${gear[i].name}${gear[i] !== equipped[i] ? " (preview)" : ""}`;
+          control.setAttribute("aria-label", control.title);
+        });
+        portrait.setAttribute("aria-label", `Keeper wearing ${gear.map(piece => piece.name).join(", ")}`);
+        options.forEach((piece, i) => choices.children[i].setAttribute("aria-pressed", piece === item));
+        stats.classList.toggle("comparing", comparing);
+        setText(statsHeading, comparing ? "Changes" : fromPause ? "Current stats" : "Starting stats");
+        stats.replaceChildren(statsHeading, statRows(current, next), expand);
+        sets.replaceChildren(setSummary(equipped, gear, item));
+        const description = el("div");
+        description.append(el("span", "gear-label", comparing ? `Replaces ${selected.name}` : "Equipped"),
+          el("h3", "rail-heading", item.name), el("p", "", item.description));
+        detail.replaceChildren(description);
+        if (comparing && unlocked(item)) {
+          detail.append(button("Equip", () => {
+            equipped[index] = item;
+            if (equipped === loadout) save();
+            selectSlot(index);
+            choices.querySelector('[aria-pressed="true"]').focus({ preventScroll: true });
+          }, "primary"));
+        } else if (comparing) {
+          const source = !gearPrices.has(item) ? "Unlock in a Treasury"
+            : content.treasuryGear.includes(item) ? "Shop or Treasury" : "Unlock in Shop";
+          detail.append(el("span", "gear-locked", source));
+        }
+      }
+      const pages = Math.ceil(options.length / pageSize);
+      const equippedPage = Math.floor(options.indexOf(selected) / pageSize);
+      let page = equippedPage;
+      changePage = delta => {
+        page = (page + delta + pages) % pages;
+        setText(pageLabel, `${page + 1} / ${pages}`);
+        Array.from(choices.children).forEach((choice, i) => {
+          choice.hidden = Math.floor(i / pageSize) !== page;
+        });
+        preview(page === equippedPage ? selected : options[page * pageSize]);
+      };
+      changePage(0);
+    }
+
+    selectSlot(0);
+    showPanel(fromPause ? "pause-equipment" : "equipment", "Equipment", armory);
+    const context = fromPause ? "This expedition" : debugLoadout ? "Next expedition only · Debug"
+      : settings.unlockAllGear ? "Next expedition · Debug" : "Next expedition";
+    get("panel-title").append(el("span", "gear-context", context));
   }
 
   equippedRelics.addEventListener("pointerleave", () => { relicPreview.hidden = true; });
@@ -2221,6 +2709,7 @@
   bind(get("lantern-help"), showLanternHelp);
   bind(get("settings"), () => showSettings());
   bind(get("help"), () => showPanel("help", "How to Play",
+    el("p", "", "Choose your gear in Equipment before starting. Unlock permanent gear with banked gold in the Shop or find it in Treasuries. Merchant purchases last one expedition."),
     el("p", "", "Tap two adjacent tiles or drag a tile toward its neighbor. Match three or more in a line. A successful swap advances the enemy’s attack."),
     el("p", "", "Sword and Magic deal damage. Shield adds armor, Food restores health, and Gold fills your purse."),
     el("p", "", "Large matches can create Bomb, Bolt, or Lamp tiles. Match them again to clear tiles or restore lantern energy."),

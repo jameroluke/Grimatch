@@ -39,7 +39,7 @@
     },
     treasure: {
       type: "treasure", title: "Sealed Treasury", description: "Open an abandoned dungeon cache.",
-      reward: "Gold and a little time", danger: "Low",
+      reward: "Gold, time, relics and gear", danger: "Low",
     },
     rest: {
       type: "rest", title: "Lantern Shrine", description: "Recover before descending.",
@@ -74,7 +74,7 @@
   }
 
   function asset(id) {
-    return `grimatch-assets/${id}.webp`;
+    return `grimatch-assets/${id}${id.endsWith(".svg") ? "" : ".webp"}`;
   }
 
   function attack(name, description, damage, cooldown, traits = {}) {
@@ -229,9 +229,9 @@
           name: "Iron Vigil", hint: "Interrupt Funeral Toll with Sword ×4",
           startHealthFraction: 1, physicalMultiplier: 0.7, magicMultiplier: 1.18, accent: "#e7b47e",
           attacks: [
-            attack("Chain Sweep", "The bell chain strikes from a distance.", 16, 2, { effect: "chain" }),
+            attack("Chain Sweep", "The bell chain strikes from a distance.", 17, 2, { effect: "chain", armorPenetration: 0.15 }),
             attack("Funeral Toll", "A heavy, armor-piercing shockwave.", 34, 3, { effect: "toll",
-              kind: "magical", armorPenetration: 0.45, interruptible: true, interruptCategory: "sword",
+              kind: "magical", armorPenetration: 0.65, interruptible: true, interruptCategory: "sword",
             }),
           ],
         },
@@ -240,11 +240,11 @@
           hint: "Weak to Sword • Interrupt Last Toll with Magic ×4",
           startHealthFraction: 0.5, physicalMultiplier: 1.25, magicMultiplier: 1, accent: "#ff8a56",
           attacks: [
-            attack("Bell Hammer", "The guardian swings the broken bell.", 20, 2, { effect: "hammer", armorPenetration: 0.2 }),
+            attack("Bell Hammer", "The guardian swings the broken bell.", 21, 2, { effect: "hammer", armorPenetration: 0.4 }),
             attack("Ember Rattle", "Hot fragments curse two tiles.", 0, 1,
               { effect: "embers", kind: "special", ability: "applyCurse", curseCount: 2 }),
-            attack("Last Toll", "A shockwave feeds on cursed tiles.", 22, 3, { effect: "lastToll",
-              kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.5, interruptible: true,
+            attack("Last Toll", "A shockwave feeds on cursed tiles.", 26, 3, { effect: "lastToll",
+              kind: "magical", ability: "curseBurst", damagePerCurse: 4, armorPenetration: 0.7, interruptible: true,
             }),
           ],
         },
@@ -262,30 +262,190 @@
   const routeLanes = 4;
 
   function equipment(id, name, category, description, accent, modifiers, icon = id) {
-    return { id, name, category, description, accent, icon: asset(icon), modifiers };
+    return { id, name, category, description, accent, icon: globalThis.GrimatchKeeper?.icon(id, category) ?? asset(icon), modifiers };
   }
 
   const gear = [
-    equipment("warden-blade", "Warden Blade", "weapon", "A dependable weapon that increases Sword damage by 15%.",
+    equipment("warden-blade", "Warden Blade", "weapon", "Sword damage +15%",
       "#e6594d", { swordDamageMultiplier: 1.15 }),
-    equipment("boneplate", "Boneplate", "armor", "Adds 15 maximum health, 5 starting armor, and slight damage resistance.",
+    equipment("boneplate", "Boneplate", "armor", "HP +15 · Armor +5 · Damage taken −5%",
       "#66b8ff", { maximumHealthBonus: 15, startingArmor: 5, incomingDamageMultiplier: 0.95 }),
-    equipment("ember-lantern", "Ember Lantern", "lantern", "Adds 20 lantern energy and slows lantern drain by 20%.",
+    equipment("ember-lantern", "Ember Lantern", "lantern", "Energy +20 · Drain −20%",
       "#ffa633", { maximumLanternBonus: 20, lanternDrainMultiplier: 0.8 }),
-    equipment("gilded-charm", "Gilded Charm", "charm", "Increases gold rewards by 15% and combo time by 10%.",
+    equipment("gilded-charm", "Gilded Charm", "charm", "Gold +15% · Combo time +10%",
       "#ffc738", { goldMultiplier: 1.15, comboTimeMultiplier: 1.1 }),
   ];
 
+  // The first item in each slot remains the default for existing saves.
+  const startingGear = [
+    ...gear,
+    equipment("spellglass", "Spellglass Wand", "weapon", "Magic damage +20%",
+      "#bb8cff", { magicDamageMultiplier: 1.2 }, "inked/spellglass.svg"),
+    equipment("bastion", "Bastion Mail", "armor", "HP +10 · Shield gain +35%",
+      "#66b8ff", { maximumHealthBonus: 10, shieldMultiplier: 1.35 }, "inked/shield"),
+    equipment("dusk-lantern", "Dusk Lantern", "lantern", "Energy +10 · Darkness damage −60%",
+      "#b2a0ff", { maximumLanternBonus: 10, darknessMultiplier: 0.4 }, "inked/lantern-upgrade"),
+    equipment("hearth-knot", "Hearth Knot", "charm", "Healing +25%",
+      "#88ebbc", { healingMultiplier: 1.25 }, "inked/hearth-knot.svg"),
+  ];
+
+  const treasuryGear = [
+    equipment("dawnblade", "Dawnblade", "weapon", "Sword & Magic damage +10%",
+      "#ffc738", { swordDamageMultiplier: 1.1, magicDamageMultiplier: 1.1 }, "inked/sword"),
+    equipment("heartwood", "Heartwood Vest", "armor", "HP +30 · Healing +10%",
+      "#88ebbc", { maximumHealthBonus: 30, healingMultiplier: 1.1 }, "shield"),
+    equipment("stillflame", "Stillflame", "lantern", "Drain −40%",
+      "#a3d7ff", { lanternDrainMultiplier: 0.6 }, "dark-lantern"),
+    equipment("storm-seal", "Storm Seal", "charm", "Magic matches · 15% Bolt chance",
+      "#bb8cff", { arcaneSpecialChance: 0.15 }, "inked/storm-seal.svg"),
+  ];
+
   const merchantGear = [
-    { price: 30, item: equipment("ashforged-blade", "Ashforged Blade", "weapon", "Increases Sword damage by 35%.",
+    { price: 30, item: equipment("ashforged-blade", "Ashforged Blade", "weapon", "Sword damage +35%",
       "#e6594d", { swordDamageMultiplier: 1.35 }, "warden-blade") },
-    { price: 35, item: equipment("ossuary-plate", "Ossuary Plate", "armor", "Adds 30 maximum health and 9 armor at the start of each fight. Reduces incoming damage by 12%.",
+    { price: 57, item: equipment("ossuary-plate", "Ossuary Plate", "armor", "HP +30 · Armor +9 · Damage taken −12%",
       "#66b8ff", { maximumHealthBonus: 30, startingArmor: 9, incomingDamageMultiplier: 0.88 }, "boneplate") },
-    { price: 30, item: equipment("everbright-lantern", "Everbright Lantern", "lantern", "Adds 40 lantern capacity and slows lantern drain by 40%.",
+    { price: 32, item: equipment("everbright-lantern", "Everbright Lantern", "lantern", "Energy +40 · Drain −40%",
       "#ffa633", { maximumLanternBonus: 40, lanternDrainMultiplier: 0.6 }, "ember-lantern") },
-    { price: 25, item: equipment("gilded-talisman", "Gilded Talisman", "charm", "Increases gold rewards by 30% and combo time by 20%.",
+    { price: 25, item: equipment("gilded-talisman", "Gilded Talisman", "charm", "Gold +30% · Combo time +20%",
       "#ffc738", { goldMultiplier: 1.3, comboTimeMultiplier: 1.2 }, "gilded-charm") },
   ];
+
+  function gearSet(name, treasury, pair, full) {
+    return { name, treasury, bonuses: [{ pieces: 2, ...pair }, { pieces: 4, ...full }] };
+  }
+
+  const gearSets = {
+    rime: gearSet("Rime", true,
+      { description: "Armor +4", modifiers: { startingArmor: 4 } },
+      { description: "Shield gain +12%", modifiers: { shieldMultiplier: 1.12 } }),
+    tide: gearSet("Tide", true,
+      { description: "Healing +10%", modifiers: { healingMultiplier: 1.1 } },
+      { description: "Magic +12%", modifiers: { magicDamageMultiplier: 1.12 } }),
+    jade: gearSet("Jade", true,
+      { description: "Max HP +6", modifiers: { maximumHealthBonus: 6 } },
+      { description: "Sword +10%", modifiers: { swordDamageMultiplier: 1.1 } }),
+    dune: gearSet("Dune", true,
+      { description: "Gold +10%", modifiers: { goldMultiplier: 1.1 } },
+      { description: "Sword & Magic +15%", modifiers: { swordDamageMultiplier: 1.15, magicDamageMultiplier: 1.15 } }),
+    veil: gearSet("Veil", true,
+      { description: "Bolt chance +6%", modifiers: { arcaneSpecialChance: 0.06 } },
+      { description: "Magic +14%", modifiers: { magicDamageMultiplier: 1.14 } }),
+    thorn: gearSet("Thorn", false,
+      { description: "Sword +6%", modifiers: { swordDamageMultiplier: 1.06 } },
+      { description: "Max HP +12", modifiers: { maximumHealthBonus: 12 } }),
+    lunar: gearSet("Lunar", false,
+      { description: "Combo time +15%", modifiers: { comboTimeMultiplier: 1.15 } },
+      { description: "Magic +10%", modifiers: { magicDamageMultiplier: 1.1 } }),
+    forge: gearSet("Forge", false,
+      { description: "Armor +3", modifiers: { startingArmor: 3 } },
+      { description: "Sword +10%", modifiers: { swordDamageMultiplier: 1.1 } }),
+    storm: gearSet("Storm", false,
+      { description: "Energy +15", modifiers: { maximumLanternBonus: 15 } },
+      { description: "Magic +8%", modifiers: { magicDamageMultiplier: 1.08 } }),
+    star: gearSet("Star", false,
+      { description: "Lantern drain −10%", modifiers: { lanternDrainMultiplier: 0.9 } },
+      { description: "Sword & Magic +7%", modifiers: { swordDamageMultiplier: 1.07, magicDamageMultiplier: 1.07 } }),
+  };
+
+  function setCounts(equipped) {
+    const counts = {};
+    for (const { setId } of equipped) {
+      if (setId) counts[setId] = (counts[setId] || 0) + 1;
+    }
+    return counts;
+  }
+
+  // A single definition supplies the preview, merchant offer and any permanent discovery.
+  function stockGear(collection, category, name, price, description, modifiers) {
+    const item = equipment(`${collection}-${category}`, name, category, description, gear.find(slot => slot.category === category).accent, modifiers);
+    item.setId = collection;
+    merchantGear.push({ price, item });
+    if (gearSets[collection].treasury) treasuryGear.push(item);
+  }
+
+  stockGear("rime", "weapon", "Rime Saber", 31, "Sword +20% · Armor +2",
+    { swordDamageMultiplier: 1.2, startingArmor: 2 });
+  stockGear("rime", "armor", "Frostguard", 37, "HP +20 · Armor +8",
+    { maximumHealthBonus: 20, startingArmor: 8 });
+  stockGear("rime", "lantern", "Winter Wick", 20, "Energy +15 · Drain −15% · Armor +3",
+    { maximumLanternBonus: 15, lanternDrainMultiplier: 0.85, startingArmor: 3 });
+  stockGear("rime", "charm", "Ice Rose", 23, "Shield +18% · Armor +3",
+    { shieldMultiplier: 1.18, startingArmor: 3 });
+  stockGear("tide", "weapon", "Tide Staff", 34, "Magic +22% · Healing −5%",
+    { magicDamageMultiplier: 1.22, healingMultiplier: 0.95 });
+  stockGear("tide", "armor", "Reef Mantle", 29, "HP +12 · Shield +25%",
+    { maximumHealthBonus: 12, shieldMultiplier: 1.25 });
+  stockGear("tide", "lantern", "Tideglass", 19, "Energy +25 · Darkness damage −30%",
+    { maximumLanternBonus: 25, darknessMultiplier: 0.7 });
+  stockGear("tide", "charm", "Pearl Loop", 26, "Healing +15% · Combo time +15%",
+    { healingMultiplier: 1.15, comboTimeMultiplier: 1.15 });
+  stockGear("jade", "weapon", "Jade Fang", 27, "Sword +12% · Healing +10%",
+    { swordDamageMultiplier: 1.12, healingMultiplier: 1.1 });
+  stockGear("jade", "armor", "Mossweave", 36, "HP +18 · Healing +20%",
+    { maximumHealthBonus: 18, healingMultiplier: 1.2 });
+  stockGear("jade", "lantern", "Mothlight", 21, "Drain −25% · Healing +8%",
+    { lanternDrainMultiplier: 0.75, healingMultiplier: 1.08 });
+  stockGear("jade", "charm", "Leaf Knot", 18, "HP +10 · Gold +10%",
+    { maximumHealthBonus: 10, goldMultiplier: 1.1 });
+  stockGear("dune", "weapon", "Sand Scythe", 24, "Sword +10% · Gold +15%",
+    { swordDamageMultiplier: 1.1, goldMultiplier: 1.15 });
+  stockGear("dune", "armor", "Gilt Wrap", 22, "HP +15 · Armor +4 · Gold +15%",
+    { maximumHealthBonus: 15, startingArmor: 4, goldMultiplier: 1.15 });
+  stockGear("dune", "lantern", "Coinlight", 15, "Energy +10 · Gold +15%",
+    { maximumLanternBonus: 10, goldMultiplier: 1.15 });
+  stockGear("dune", "charm", "Sun Disc", 28, "Combo time +35% · Gold +5%",
+    { comboTimeMultiplier: 1.35, goldMultiplier: 1.05 });
+  stockGear("veil", "weapon", "Veil Rod", 33, "Magic +15% · Bolt chance +8%",
+    { magicDamageMultiplier: 1.15, arcaneSpecialChance: 0.08 });
+  stockGear("veil", "armor", "Mist Robe", 38, "HP +14 · Armor +5 · Magic +8%",
+    { maximumHealthBonus: 14, startingArmor: 5, magicDamageMultiplier: 1.08 });
+  stockGear("veil", "lantern", "Veil Lamp", 17, "Drain −20% · Darkness damage −40%",
+    { lanternDrainMultiplier: 0.8, darknessMultiplier: 0.6 });
+  stockGear("veil", "charm", "Dream Eye", 16, "Bolt chance +10% · Combo time +10%",
+    { arcaneSpecialChance: 0.1, comboTimeMultiplier: 1.1 });
+
+  // These collections can be rented from the Merchant or unlocked in the Shop.
+  stockGear("thorn", "weapon", "Briar Axe", 48, "Sword +40% · Damage taken +10%",
+    { swordDamageMultiplier: 1.4, incomingDamageMultiplier: 1.1 });
+  stockGear("thorn", "armor", "Thorncoat", 44, "HP +20 · Armor +6 · Sword +10%",
+    { maximumHealthBonus: 20, startingArmor: 6, swordDamageMultiplier: 1.1 });
+  stockGear("thorn", "lantern", "Bloodflame", 40, "Energy +30 · Healing +15%",
+    { maximumLanternBonus: 30, healingMultiplier: 1.15 });
+  stockGear("thorn", "charm", "Red Thorn", 45, "Sword +12% · Healing +10%",
+    { swordDamageMultiplier: 1.12, healingMultiplier: 1.1 });
+  stockGear("lunar", "weapon", "Moon Pike", 51, "Magic +33% · Bolt chance +8%",
+    { magicDamageMultiplier: 1.33, arcaneSpecialChance: 0.08 });
+  stockGear("lunar", "armor", "Moon Mail", 49, "HP +25 · Armor +4 · Shield +25%",
+    { maximumHealthBonus: 25, startingArmor: 4, shieldMultiplier: 1.25 });
+  stockGear("lunar", "lantern", "Moon Cage", 43, "Energy +25 · Drain −25% · Bolt chance +10%",
+    { maximumLanternBonus: 25, lanternDrainMultiplier: 0.75, arcaneSpecialChance: 0.1 });
+  stockGear("lunar", "charm", "Lunar Tear", 50, "Magic +12% · Bolt chance +12%",
+    { magicDamageMultiplier: 1.12, arcaneSpecialChance: 0.12 });
+  stockGear("forge", "weapon", "Iron Maul", 47, "Sword +25% · Shield +10%",
+    { swordDamageMultiplier: 1.25, shieldMultiplier: 1.1 });
+  stockGear("forge", "armor", "Ironwall", 35, "HP +20 · Armor +16 · Healing −10%",
+    { maximumHealthBonus: 20, startingArmor: 16, healingMultiplier: 0.9 });
+  stockGear("forge", "lantern", "Forge Glow", 42, "Energy +25 · Drain −25% · Armor +6",
+    { maximumLanternBonus: 25, lanternDrainMultiplier: 0.75, startingArmor: 6 });
+  stockGear("forge", "charm", "Anvil Seal", 46, "Armor +7 · Shield +12%",
+    { startingArmor: 7, shieldMultiplier: 1.12 });
+  stockGear("storm", "weapon", "Gale Fork", 55, "Sword +18% · Magic +20%",
+    { swordDamageMultiplier: 1.18, magicDamageMultiplier: 1.2 });
+  stockGear("storm", "armor", "Gale Shroud", 56, "HP +20 · Shield +24% · Damage taken −6%",
+    { maximumHealthBonus: 20, shieldMultiplier: 1.24, incomingDamageMultiplier: 0.94 });
+  stockGear("storm", "lantern", "Storm Coil", 41, "Energy +20 · Drain −30% · Combo time +20%",
+    { maximumLanternBonus: 20, lanternDrainMultiplier: 0.7, comboTimeMultiplier: 1.2 });
+  stockGear("storm", "charm", "Gale Rune", 52, "Bolt chance +25% · Gold +20%",
+    { arcaneSpecialChance: 0.25, goldMultiplier: 1.2 });
+  stockGear("star", "weapon", "Star Scepter", 54, "Magic +25% · Combo time +30%",
+    { magicDamageMultiplier: 1.25, comboTimeMultiplier: 1.3 });
+  stockGear("star", "armor", "Star Cloak", 59, "HP +35 · Armor +5 · Healing +12%",
+    { maximumHealthBonus: 35, startingArmor: 5, healingMultiplier: 1.12 });
+  stockGear("star", "lantern", "Star Beacon", 39, "Energy +35 · Drain −30% · Darkness damage −65%",
+    { maximumLanternBonus: 35, lanternDrainMultiplier: 0.7, darknessMultiplier: 0.35 });
+  stockGear("star", "charm", "Star Stone", 53, "Sword +8% · Magic +8% · Combo time +15%",
+    { swordDamageMultiplier: 1.08, magicDamageMultiplier: 1.08, comboTimeMultiplier: 1.15 });
 
   const rarityColors = { common: "#73e694", uncommon: "#66b8ff", rare: "#bf73ff", cursed: "#ff5247" };
 
@@ -509,13 +669,19 @@
       maximumHealthBonus: 0, startingArmor: 0, maximumLanternBonus: 0,
       swordDamageMultiplier: 1, magicDamageMultiplier: 1, healingMultiplier: 1, goldMultiplier: 1,
       treasureGoldMultiplier: 1, treasureTimeMultiplier: 1, incomingDamageMultiplier: 1,
-      lanternDrainMultiplier: 1, comboTimeMultiplier: 1,
+      lanternDrainMultiplier: 1, comboTimeMultiplier: 1, shieldMultiplier: 1, darknessMultiplier: 1,
       bloodstoneHealing: 0, frozenHeartDelay: 0, arcaneSpecialChance: 0, hasLastSpark: false,
     };
-    for (const item of equipped) {
-      for (const [key, value] of Object.entries(item.modifiers)) {
+    function applyBonuses(values) {
+      for (const [key, value] of Object.entries(values)) {
         if (key.endsWith("Multiplier")) modifiers[key] *= value;
         else modifiers[key] += value;
+      }
+    }
+    for (const item of equipped) applyBonuses(item.modifiers);
+    for (const [id, count] of Object.entries(setCounts(equipped))) {
+      for (const bonus of gearSets[id].bonuses) {
+        if (count >= bonus.pieces) applyBonuses(bonus.modifiers);
       }
     }
     for (const { id, effectValue, secondaryValue } of [...relics, bossReward]) {
@@ -531,7 +697,7 @@
           modifiers.incomingDamageMultiplier *= 1 + secondary;
           break;
         case "frozen-heart": modifiers.frozenHeartDelay = round(effect); break;
-        case "arcane-eye": modifiers.arcaneSpecialChance = 1 - (1 - effectValue) ** count; break;
+        case "arcane-eye": modifiers.arcaneSpecialChance = 1 - (1 - modifiers.arcaneSpecialChance) * (1 - effectValue) ** count; break;
         case "last-spark": modifiers.hasLastSpark = true; break;
         case "iron-tooth": modifiers.swordDamageMultiplier *= 1 + effect; break;
         case "empty-chalice": modifiers.healingMultiplier *= 1 + effect; break;
@@ -573,7 +739,8 @@
     const eligibleGear = merchantGear.filter(({ item }) => !equipped.some(gear => gear.id === item.id));
     return [
       ...drawItems(eligibleRelics(stacks), 2, random).map(item => ({ kind: "relic", item, price: prices[item.rarity] })),
-      ...drawItems(eligibleGear, 2, random).map(offer => ({ kind: "gear", ...offer })),
+      ...gear.flatMap(slot => drawItems(eligibleGear.filter(offer => offer.item.category === slot.category), 1, random))
+        .map(offer => ({ kind: "gear", ...offer })),
       { kind: "supplies", price: expedition.merchantCost, item: { id: "travel-supplies", name: "Travel Supplies", icon: asset("inked/food"),
         description: `Restores health and up to ${expedition.merchantLanternRestore} lantern energy.` } },
     ];
@@ -628,7 +795,7 @@
   }
 
   globalThis.GrimatchContent = {
-    expedition, rooms, chapters, gear, relics, bossReward, consumables, consumableDrop, createRouteMap, encounterFor,
-    createEnemy, buildModifiers, relicChoices, merchantStock, resolveRoom, combatReward, comboTime, round,
+    expedition, rooms, chapters, gear, startingGear, treasuryGear, merchantGear, relics, bossReward, consumables, consumableDrop, createRouteMap, encounterFor,
+    createEnemy, gearSets, setCounts, buildModifiers, relicChoices, merchantStock, resolveRoom, combatReward, comboTime, round,
   };
 })();

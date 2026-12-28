@@ -9,6 +9,7 @@
   <link rel="icon" href="grimatch-assets/inked/grimatch-icon-64.png" type="image/png" sizes="64x64">
   <link rel="apple-touch-icon" href="grimatch-assets/inked/grimatch-icon.png">
   <link rel="stylesheet" href="grimatch.css">
+  <script defer src="grimatch-keeper.js"></script>
   <script defer src="grimatch-content.js"></script>
   <script defer src="grimatch-board.js"></script>
   <script defer src="grimatch-assets/audio.js"></script>
@@ -115,10 +116,10 @@
             <div class="arena">
               <div class="combat-stage" id="combat-stage" aria-hidden="true">
                 <div class="fighter fighter-keeper" id="keeper-actor">
-                  <img class="fighter-idle" src="grimatch-assets/inked/lantern-keeper.webp" alt="" width="383" height="361">
-                  <img class="fighter-pose" data-pose="strike" src="grimatch-assets/inked/poses/lantern-keeper-strike.webp" alt="">
-                  <img class="fighter-pose" data-pose="cast" src="grimatch-assets/inked/poses/lantern-keeper-cast.webp" alt="">
-                  <img class="fighter-pose" data-pose="hit" src="grimatch-assets/inked/poses/lantern-keeper-hit.webp" alt="">
+                  <span class="fighter-idle keeper-pose"><img src="grimatch-assets/inked/lantern-keeper.webp" alt=""></span>
+                  <span class="fighter-pose keeper-pose" data-pose="strike"><img src="grimatch-assets/inked/poses/lantern-keeper-strike.webp" alt=""></span>
+                  <span class="fighter-pose keeper-pose" data-pose="cast"><img src="grimatch-assets/inked/poses/lantern-keeper-cast.webp" alt=""></span>
+                  <span class="fighter-pose keeper-pose" data-pose="hit"><img src="grimatch-assets/inked/poses/lantern-keeper-hit.webp" alt=""></span>
                 </div>
                 <div class="fighter fighter-enemy" id="enemy-actor">
                   <img class="fighter-idle" alt="" width="256" height="256" id="enemy-portrait">

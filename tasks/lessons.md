@@ -20,3 +20,4 @@
 - Group healing supplies with Health in every phase. Reserve the board controls for items that target tiles.
 - Keep each health bar beside its fighter with a distinct icon and stable color. Give lantern energy a separate gauge and check low resources, three-digit values, and boss phases together on narrow screens.
 - Show swap hints directly on the tiles. Reserve coordinate instructions for screen readers.
+- Use the same item artwork for equipment icons and worn gear. Keep the default build summary short and show only affected stats when comparing items.
