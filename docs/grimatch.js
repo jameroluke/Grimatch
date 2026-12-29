@@ -43,6 +43,9 @@
   const equippedRelicList = get("equipped-relic-list");
   const relicPreview = get("relic-preview");
   const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  const sideways = matchMedia("(orientation: landscape) and (pointer: coarse) and (hover: none), (orientation: landscape) and (max-height: 500px)");
+  const combatReference = get("combat-extras");
+  const combatLog = get("combat-log");
   const storageKey = "grimatch.web.v1";
   const lanternIntroKey = "grimatch.web.lantern-intro.v1";
   const shopReserveKey = "grimatch.web.demo-gold.v1";
@@ -78,7 +81,11 @@
   let sessionShopReserve;
   let purchasedGear = new Set(readShopReserve().purchased);
   window.addEventListener("storage", event => {
-    if (event.key === shopReserveKey || !event.key) purchasedGear = new Set(readShopReserve().purchased);
+    if (event.key === shopReserveKey || !event.key) {
+      const reserve = readShopReserve();
+      purchasedGear = new Set(reserve.purchased);
+      updateBank(reserve.bank);
+    }
   });
   const owned = item => content.startingGear.includes(item) || discovered.has(item.id) || purchasedGear.has(item.id);
   const unlocked = item => settings.unlockAllGear || owned(item);
@@ -136,6 +143,11 @@
     }
   }
 
+  function updateBank(amount) {
+    setText(get("bank-value"), amount.toLocaleString("en-US"));
+    get("bank").setAttribute("aria-label", `Gold bank · ${amount} gold · Open Shop`);
+  }
+
   async function changeShopReserve(update) {
     const commit = () => {
       const before = readShopReserve();
@@ -150,6 +162,7 @@
           }
         }
       }
+      updateBank(after.bank);
       return { before, after };
     };
     try {
@@ -279,7 +292,7 @@
 
   function log(message) {
     if (!message) return;
-    const list = get("combat-log");
+    const list = combatLog;
     list.prepend(el("li", "", message));
     if (list.children.length > 15) list.lastElementChild.remove();
   }
@@ -370,6 +383,7 @@
     setText(get("potion-status"), "");
     updateHud();
     renderCombatConsumables();
+    window.scrollTo(0, 0);
     heading.focus({ preventScroll: true });
   }
 
@@ -427,7 +441,8 @@
     get("expedition").hidden = true;
     get("menu").hidden = false;
     get("continue").hidden = !run || run.phase === "ended";
-    get("start").focus();
+    window.scrollTo(0, 0);
+    get(get("continue").hidden ? "start" : "continue").focus({ preventScroll: true });
   }
 
   function showRoute(message) {
@@ -719,11 +734,18 @@
     const controls = [];
     const refresh = () => {
       setText(gold, `${run.gold} gold`);
-      for (const { offer, purchase, comparison } of controls) {
+      for (const { offer, purchase, comparison, toggle } of controls) {
         const blocked = merchantBlock(offer);
         if (comparison) {
-          comparison.hidden = offer.sold;
-          if (!offer.sold) comparison.replaceChildren(runComparison(offer.item));
+          const { item } = offer;
+          toggle.hidden = offer.sold;
+          if (offer.sold) {
+            comparison.hidden = true;
+            toggle.setAttribute("aria-expanded", "false");
+          } else {
+            const current = run.gear.find(piece => piece.category === item.category);
+            comparison.replaceChildren(el("p", "", `Replaces ${current.name}. ${item.description}`), runComparison(item));
+          }
         }
         purchase.disabled = Boolean(blocked);
         purchase.title = blocked;
@@ -740,18 +762,25 @@
       if (!offers.length) section.append(el("p", "merchant-note", "No offers available."));
       for (const offer of offers) {
         const { item } = offer;
-        const detail = kind === "gear"
-          ? `Replaces ${run.gear.find(current => current.category === item.category).name}. ${item.description}`
-          : item.description;
         const purchase = button("", () => {
           if (run !== owner || run.phase === "ended" || merchantBlock(offer)) return;
           setText(status, buyMerchantOffer(offer));
           refresh();
         });
-        const row = shopOffer(item.name, detail, purchase, item.icon);
-        const comparison = kind === "gear" ? el("div", "merchant-comparison") : null;
+        let comparison, toggle;
+        if (kind === "gear") {
+          comparison = el("div", "merchant-comparison");
+          comparison.hidden = true;
+          toggle = button(`${title(item.category)} stats`, () => {
+            comparison.hidden = !comparison.hidden;
+            toggle.setAttribute("aria-expanded", String(!comparison.hidden));
+          }, "merchant-toggle");
+          toggle.setAttribute("aria-label", `${title(item.category)} stats for ${item.name}`);
+          toggle.setAttribute("aria-expanded", "false");
+        }
+        const row = shopOffer(item.name, toggle ?? item.description, purchase, item.icon);
         if (comparison) row.append(comparison);
-        controls.push({ offer, purchase, comparison });
+        controls.push({ offer, purchase, comparison, toggle });
         section.append(row);
       }
       market.append(section);
@@ -1130,7 +1159,7 @@
       else image.src = `${posesPath}${plan.enemy.id}-${pose}.${plan.enemy.poseFormat}`;
     }
     showFrame(plan.enemy.name, run.floor);
-    get("combat-log").replaceChildren();
+    combatLog.replaceChildren();
     tiles.forEach((tile, index) => { tile.tabIndex = index === 0 ? 0 : -1; });
     if (plan.type === "boss") {
       sound?.play("boss");
@@ -1344,7 +1373,7 @@
   }
 
   function canMove() {
-    return run?.phase === "combat" && !run.fight.locked && !menuOpen && !panel.open;
+    return run?.phase === "combat" && !run.fight.locked && !menuOpen && !panel.open && !sideways.matches;
   }
 
   async function animateBoard(tracks) {
@@ -1742,6 +1771,7 @@
     const now = performance.now();
     const delta = (now - lastTick) / 1000;
     lastTick = now;
+    if (sideways.matches) return;
     if (document.hidden || !canMove() || pointer || run.fight.consumable) {
       boardIdleSince = now;
     } else if (now - boardIdleSince >= 5000) {
@@ -1809,7 +1839,7 @@
     panelBody.replaceChildren(...children);
     panelBody.inert = false;
     const closeLabels = {
-      "rewarded-ad": "Skip Ad", "lantern-intro": "Skip", "pause-shop": "Back", "pause-equipment": "Back",
+      "rewarded-ad": "Skip Ad", "lantern-intro": "Skip", "pause-shop": "Back", "pause-equipment": "Back", "pause-help": "Back",
       checkout: "Back", "pause-checkout": "Back", debug: "Back", "pause-debug": "Back",
       armorer: "Back", "pause-armorer": "Back",
       "debug-merchant": "Back", "pause-debug-merchant": "Back",
@@ -1881,18 +1911,24 @@
   }
 
   function pause() {
-    if (!run || menuOpen || run.phase === "ended" || run.fight?.locked || panel.open) return;
+    if (!run || menuOpen || run.phase === "ended" || run.fight?.locked || panel.open || sideways.matches) return;
     showPausePanel();
   }
 
   function showPausePanel() {
-    const actions = [button("Resume", () => panel.close(), "primary")];
+    const controls = el("div", "pause-controls");
+    const actions = [controls];
     const mainMenu = button("Main Menu", () => {
       panel.close();
       showMenu();
     });
-    actions.push(button("Settings", () => showSettings(true)), button("Shop", () => showShop(true)),
-      button("Equipment", () => showEquipment(true)), mainMenu);
+    controls.append(button("Resume", () => panel.close(), "expedition-banner"),
+      button("Equipment", () => showEquipment(true)), button("Shop", () => showShop(true)),
+      button("Settings", () => showSettings(true)), button("How to Play", () => showHelp(true)), mainMenu);
+    if (run.phase === "combat") {
+      combatReference.hidden = false;
+      actions.push(combatReference);
+    }
     showPanel("pause", "Expedition Paused", ...actions);
   }
 
@@ -1910,7 +1946,7 @@
       showDebugSettings(panelMode.startsWith("pause-"));
     } else if (panelMode === "debug" || panelMode === "pause-debug") {
       showSettings(panelMode === "pause-debug");
-    } else if (["pause-settings", "pause-shop", "pause-equipment"].includes(panelMode)) showPausePanel();
+    } else if (["pause-settings", "pause-shop", "pause-equipment", "pause-help"].includes(panelMode)) showPausePanel();
     else panel.close();
   }
 
@@ -1925,7 +1961,7 @@
       offer.append(image);
     }
     const copy = el("div");
-    copy.append(el("h4", "", name), el("p", "", detail));
+    copy.append(el("h4", "", name), typeof detail === "string" ? el("p", "", detail) : detail);
     offer.append(copy, action);
     return offer;
   }
@@ -2681,7 +2717,7 @@
   });
   panel.addEventListener("cancel", event => {
     event.preventDefault();
-    closePanel();
+    if (!sideways.matches) closePanel();
   });
   panel.addEventListener("close", () => {
     if (panel.open) return;
@@ -2695,6 +2731,16 @@
     boardIdleSince = lastTick;
   });
 
+  function updateOrientation() {
+    get("rotate").hidden = !sideways.matches;
+    get("game").inert = panel.inert = sideways.matches;
+    pointer = null;
+    lastTick = boardIdleSince = performance.now();
+  }
+  sideways.addEventListener("change", updateOrientation);
+  updateOrientation();
+  updateBank(readShopReserve().bank);
+  bind(get("bank"), () => showShop());
   bind(get("start"), start);
   bind(get("continue"), resume);
   bind(get("pause"), pause);
@@ -2708,15 +2754,18 @@
   });
   bind(get("lantern-help"), showLanternHelp);
   bind(get("settings"), () => showSettings());
-  bind(get("help"), () => showPanel("help", "How to Play",
-    el("p", "", "Choose your gear in Equipment before starting. Unlock permanent gear with banked gold in the Shop or find it in Treasuries. Merchant purchases last one expedition."),
-    el("p", "", "Tap two adjacent tiles or drag a tile toward its neighbor. Match three or more in a line. A successful swap advances the enemy’s attack."),
-    el("p", "", "Sword and Magic deal damage. Shield adds armor, Food restores health, and Gold fills your purse."),
-    el("p", "", "Large matches can create Bomb, Bolt, or Lamp tiles. Match them again to clear tiles or restore lantern energy."),
-    el("p", "", "Buy combat consumables in the Shop or find them after a fight. Select one in combat, then target a tile. Using it takes one move."),
-    el("p", "", "Lantern energy drains during combat. At zero, darkness damages you. Select the Lantern meter for refill tips."),
-    el("p", "", "Choose a lit room on the map to recover, collect relics, or fight. Routes split and reconnect. Defeat each chapter boss to descend, or extract after clearing two rooms."),
-    el("p", "", "On a keyboard, use the arrow keys to move between tiles and Enter or Space to select. Use Escape to pause.")));
+  bind(get("help"), () => showHelp(false));
+  function showHelp(fromPause) {
+    showPanel(fromPause ? "pause-help" : "help", "How to Play",
+      el("p", "", "Choose your gear in Equipment before starting. Unlock permanent gear with banked gold in the Shop or find it in Treasuries. Merchant purchases last one expedition."),
+      el("p", "", "Tap two adjacent tiles or drag a tile toward its neighbor. Match three or more in a line. A successful swap advances the enemy’s attack."),
+      el("p", "", "Sword and Magic deal damage. Shield adds armor, Food restores health, and Gold fills your purse."),
+      el("p", "", "Large matches can create Bomb, Bolt, or Lamp tiles. Match them again to clear tiles or restore lantern energy."),
+      el("p", "", "Buy combat consumables in the Shop or find them after a fight. Select one in combat, then target a tile. Using it takes one move."),
+      el("p", "", "Lantern energy drains during combat. At zero, darkness damages you. Select the Lantern meter for refill tips."),
+      el("p", "", "Choose a lit room on the map to recover, collect relics, or fight. Routes split and reconnect. Defeat each chapter boss to descend, or extract after clearing two rooms."),
+      el("p", "", "On a keyboard, use the arrow keys to move between tiles and Enter or Space to select. Use Escape to pause."));
+  }
   bind(get("equipment"), () => showEquipment());
   bind(get("relics"), () => showPanel("relics", "Relic Collection",
     ...relicCatalog.map(item =>

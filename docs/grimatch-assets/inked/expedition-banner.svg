@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 82" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="metal" x2="0" y2="1">
+      <stop stop-color="#92522b"/><stop offset=".15" stop-color="#ffdf8a"/>
+      <stop offset=".42" stop-color="#cd8638"/><stop offset=".6" stop-color="#ffe69a"/>
+      <stop offset=".94" stop-color="#965423"/><stop offset="1" stop-color="#502819"/>
+    </linearGradient>
+    <linearGradient id="cloth" x2="0" y2="1">
+      <stop stop-color="#66231b"/><stop offset=".15" stop-color="#bf4628"/>
+      <stop offset=".48" stop-color="#a82f1b"/><stop offset=".87" stop-color="#7b2017"/><stop offset="1" stop-color="#42171a"/>
+    </linearGradient>
+    <path id="rim" d="M17 40 30 27 32 12 51 13 58 7 130 7 136 9 139 7 251 7 255 8 328 7 338 13 358 12 360 27 373 40 359 55 358 68 338 67 331 73 217 73 210 71 206 73 59 73 52 67 32 68 31 55Z"/>
+    <g id="clasp" stroke="#301418" stroke-linejoin="round">
+      <path fill="url(#metal)" stroke-width="2.4" d="M6 40 24 31 33 14 52 15 43 20 33 37 61 40 33 43 43 60 52 65 32 66 24 50Z"/>
+      <path fill="#723518" d="M18 40 29 35 37 21 32 37 47 40 31 43 37 58 28 45Z"/>
+      <path fill="url(#metal)" stroke-width="2" d="M13 40 28 25 42 40 28 55Z"/>
+      <path fill="#341b1e" d="M20 40 28 31 36 40 28 49Z"/>
+      <path fill="#ffb641" stroke="none" d="M23 40 28 34 33 40 28 46Z"/>
+      <path fill="#fff0a7" stroke="none" d="M23 40 28 34 28 40Z"/>
+    </g>
+  </defs>
+  <use href="#rim" y="3" fill="#422017" stroke="#0e0a0c" stroke-width="7"/>
+  <use href="#rim" fill="url(#metal)" stroke="#301318" stroke-width="2"/>
+  <path fill="url(#cloth)" stroke="#501d15" stroke-width="2" d="M31 40 43 17 55 17 61 11H329L335 17H348L359 40 348 63H335L329 69H61L55 63H43Z"/>
+  <path d="M47 34 56 21 64 16H326L334 21 343 34M47 46 56 59 64 64H326L334 59 343 46" stroke="#f8944f" stroke-width="1.3" fill="none"/>
+  <path fill="#411518" opacity=".5" d="M42 24 85 33 46 29 65 39 37 38 79 46 41 44 77 52 44 48 53 59ZM347 26 303 37 349 31 313 43 346 40 308 55 362 48Z"/>
+  <path fill="#ffbf56" d="m103 8 7-1-4 8Zm140 57 4 4-2 3ZM73 59l15 2-18 1ZM290 20l24-2-9 3Z"/>
+  <use href="#clasp"/><use href="#clasp" transform="translate(390 0) scale(-1 1)"/>
+</svg>

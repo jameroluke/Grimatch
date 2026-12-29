@@ -21,3 +21,6 @@
 - Keep each health bar beside its fighter with a distinct icon and stable color. Give lantern energy a separate gauge and check low resources, three-digit values, and boss phases together on narrow screens.
 - Show swap hints directly on the tiles. Reserve coordinate instructions for screen readers.
 - Use the same item artwork for equipment icons and worn gear. Keep the default build summary short and show only affected stats when comparing items.
+- Keep Merchant gear rows compact on portrait screens. Show the price and purchase control up front, with detailed stats and set bonuses available on demand.
+- For prototype forms, verify the current build before selecting features. Treat sample prices and planned monetization as examples unless the user asks for proposals.
+- Check the browser build separately from Unity when reporting current monetization. Include simulated ads and purchases, and verify their rewards, limits, and prices in the active code.

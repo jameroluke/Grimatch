@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#211e18">
+  <meta name="theme-color" content="#060b0d">
   <meta name="description" content="Match tiles, fight dungeon creatures, and keep your lantern burning in Grimatch: The Last Lantern.">
   <title>Grimatch · The Last Lantern</title>
   <link rel="icon" href="grimatch-assets/inked/grimatch-icon-64.png" type="image/png" sizes="64x64">
@@ -17,39 +17,41 @@
   <script defer src="grimatch.js"></script>
 </head>
 <body>
-  <header class="masthead">
-    <div class="masthead-inner">
-      <div class="brand">
-        <span class="brand-emblem"><img src="grimatch-assets/inked/grimatch-icon-64.png" alt="" width="64" height="64"></span>
-        <div class="brand-name"><strong>Grimatch</strong><span>The Last Lantern</span></div>
-      </div>
-      <nav class="masthead-actions" aria-label="Game controls">
-        <button id="help">How to Play</button>
-        <button id="settings">Settings</button>
-      </nav>
-    </div>
-  </header>
+  <section id="rotate" hidden role="status">
+    <img src="grimatch-assets/inked/lantern-upgrade.webp" width="70" height="70" alt="">
+    <p>Turn your device upright</p>
+    <span>Grimatch plays in portrait.</span>
+  </section>
 
   <main class="game" id="game">
     <section class="title-screen" id="menu" aria-label="Main menu">
-      <div class="title-copy">
-        <div class="title-mark">
-          <h1><img src="grimatch-assets/title.webp" alt="Grimatch" width="864" height="229"></h1>
-          <p>The Last Lantern</p>
-        </div>
-        <div class="menu-actions">
-          <button class="primary" id="start" disabled>New Expedition</button>
-          <button id="continue" hidden>Continue Expedition</button>
-          <div class="menu-links">
-            <button id="equipment"><img src="grimatch-assets/inked/sword.webp" alt="">Equipment</button>
-            <button id="relics"><img src="grimatch-assets/inked/magic.webp" alt="">Relics</button>
-            <button id="shop" type="button"><img src="grimatch-assets/inked/gold.webp" alt="">Shop</button>
-          </div>
-          <p id="boot-error" class="notice" role="alert" hidden>The game files could not load. Reload the page to try again.</p>
-          <noscript><p class="notice">Grimatch needs JavaScript to play.</p></noscript>
-        </div>
-      </div>
       <div class="title-art" aria-hidden="true"><span class="title-motes"></span></div>
+      <nav class="menu-tools" aria-label="Game controls">
+        <button id="bank" aria-label="Gold bank" title="Gold bank · Open Shop">
+          <img src="grimatch-assets/inked/gold.webp" alt=""><strong id="bank-value">0</strong>
+        </button>
+        <button id="help" aria-label="How to Play" title="How to Play">?</button>
+        <button id="settings" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 32 32" width="25" height="25" aria-hidden="true">
+            <path fill="currentColor" fill-rule="evenodd" d="M13 1h6l1 4 3 1 4-2 3 5-3 3 1 3 3 1-1 6-4 0-2 3 1 4-6 2-2-4h-3l-2 4-6-3 1-4-2-2-4-1v-6l4-1 1-3-3-3 4-5 4 2 2-1Z M16 10a6 6 0 1 0 .01 12A6 6 0 0 0 16 10"/>
+          </svg>
+        </button>
+      </nav>
+      <div class="title-mark">
+        <h1><img src="grimatch-assets/title.webp" alt="Grimatch" width="864" height="229"></h1>
+        <p>The Last Lantern</p>
+      </div>
+      <div class="menu-actions">
+        <button id="continue" class="expedition-banner" hidden>Continue Expedition</button>
+        <button id="start" class="expedition-banner" disabled>New Expedition</button>
+        <div class="menu-links">
+          <button id="equipment"><span><img src="grimatch-assets/inked/shield.webp" alt=""><img src="grimatch-assets/inked/sword.webp" alt=""></span>Equipment</button>
+          <button id="relics"><span><img src="grimatch-assets/inked/magic.webp" alt=""></span>Relics</button>
+          <button id="shop"><span><img src="grimatch-assets/inked/gold.webp" alt=""><img src="grimatch-assets/inked/gold.webp" alt=""></span>Shop</button>
+        </div>
+        <p id="boot-error" class="notice" role="alert" hidden>The game files could not load. Reload the page to try again.</p>
+        <noscript><p class="notice">Grimatch needs JavaScript to play.</p></noscript>
+      </div>
     </section>
 
     <section class="expedition" id="expedition" aria-label="Expedition" hidden>
@@ -151,7 +153,6 @@
             <section class="combat-consumables" id="combat-consumables" aria-label="Combat consumables" hidden>
               <div class="consumable-items" id="consumable-items"></div>
               <div class="consumable-targeting" id="consumable-targeting" hidden>
-                <p id="consumable-target-hint" role="status"></p>
                 <div class="consumable-target-actions">
                   <div id="consumable-directions" role="group" aria-label="Line direction" hidden>
                     <button type="button" id="consumable-row" aria-pressed="true">Row</button>
@@ -167,12 +168,13 @@
             </div>
           </div>
           <div class="match-status card">
+            <p id="consumable-target-hint" role="status"></p>
             <p id="feedback" role="status" aria-atomic="true">Swap adjacent tiles to make a match.</p>
             <button id="hint">Hint</button>
             <span id="hint-announcement" role="status"></span>
           </div>
         </div>
-        <aside class="combat-extras" aria-label="Combat reference">
+        <aside class="combat-extras" id="combat-extras" aria-label="Combat reference" hidden>
           <section class="tile-guide card" aria-labelledby="tile-guide-title">
             <h2 class="rail-heading" id="tile-guide-title">Tile effects</h2>
             <ul>
